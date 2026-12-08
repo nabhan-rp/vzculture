@@ -7,7 +7,12 @@ const isCloudflareBuild =
   process.env.CF_PAGES === '1' ||
   process.env.CLOUDFLARE_BUILD === '1';
 
-const isInnerNextBuild = process.env.VZ_OPENNEXT_INNER_BUILD === '1';
+// @opennextjs/aws sets NEXT_PRIVATE_STANDALONE=true right before calling `npm run build` / `bun run build`.
+// Guarding against BOTH VZ_OPENNEXT_INNER_BUILD and NEXT_PRIVATE_STANDALONE prevents recursive builds
+// when Cloudflare Workers Builds runs `npm run cf:build` with WORKERS_CI=1.
+const isInnerNextBuild =
+  process.env.VZ_OPENNEXT_INNER_BUILD === '1' ||
+  process.env.NEXT_PRIVATE_STANDALONE === 'true';
 
 function resolveLocalBin(name) {
   const binName = process.platform === 'win32' ? `${name}.cmd` : name;
@@ -16,7 +21,7 @@ function resolveLocalBin(name) {
 }
 
 if (isCloudflareBuild && !isInnerNextBuild) {
-  console.log('[vzfithealth] Cloudflare Workers CI detected -> running opennextjs-cloudflare build');
+  console.log('[vzculture] Cloudflare Workers CI detected -> running opennextjs-cloudflare build');
   const openNextBin = resolveLocalBin('opennextjs-cloudflare');
   const result = spawnSync(openNextBin, ['build'], {
     stdio: 'inherit',

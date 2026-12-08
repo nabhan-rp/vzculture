@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 /**
- * One-command Cloudflare D1 Multi-Database Provisioning Script (APAC Region)
- * for VZ Fit & VZ Health (1 Aplikasi = 1 Database: DB_FIT + DB_HEALTH).
+ * One-command Cloudflare D1 Database Provisioning Script (APAC Region)
+ * for VZ Culture (1 Aplikasi = 1 Database: DB_CULTURE -> vz_culture_db).
  *
  * Modeled after github.com/nabhan-rp/vzbuilder/scripts/provision-d1.mjs.
  *
  * Usage:
- *   node scripts/provision-d1.mjs           # Creates missing D1 DBs in APAC & updates wrangler.toml
+ *   node scripts/provision-d1.mjs           # Creates missing D1 DB in APAC & updates wrangler.toml
  *   node scripts/provision-d1.mjs --dry-run # Previews actions without modifying wrangler.toml
  */
 import { execFileSync } from 'node:child_process';
@@ -27,22 +27,8 @@ const SERVICE_D1_SPECS = [
     binding: 'DB_CULTURE',
     databaseName: 'vz_culture_db',
     location: 'apac',
-    schemaFile: 'cloudflare/schema-fit.sql',
-    comment: 'VZ Culture (culture.vz.gay): curatorial field notes, cultural essays, encrypted archive connectors & forum timeline',
-  },
-  {
-    binding: 'DB_FIT',
-    databaseName: 'vz_fit_db',
-    location: 'apac',
-    schemaFile: 'cloudflare/schema-fit.sql',
-    comment: 'VZ Fit (fit.vz.gay): BMI/IMT logs, workouts, wearable connectors, meals & sports timeline',
-  },
-  {
-    binding: 'DB_HEALTH',
-    databaseName: 'vz_health_db',
-    location: 'apac',
-    schemaFile: 'cloudflare/schema-health.sql',
-    comment: 'VZ Health (health.vz.gay): recovery community timeline, replies, wellness check-ins & saved RSS',
+    schemaFile: 'cloudflare/schema-culture.sql',
+    comment: 'VZ Culture (culture.vz.gay): curatorial field notes, cultural bookmarks, encrypted archive connectors & forum timeline',
   },
 ];
 
@@ -114,10 +100,10 @@ function main() {
     process.exit(1);
   }
 
-  console.log('VZ Fit & VZ Health — 2-Database Modular D1 Provisioner (APAC / 1 App = 1 DB)\n');
+  console.log('VZ Culture — Modular D1 Provisioner (APAC / 1 App = 1 DB: vz_culture_db)\n');
 
   if (dryRun) {
-    console.log('[DRY RUN] Akan memproses 2 D1 database terisolasi (location=apac):');
+    console.log('[DRY RUN] Akan memproses D1 database terisolasi (location=apac):');
     for (const spec of SERVICE_D1_SPECS) {
       console.log(`  - ${spec.binding} -> ${spec.databaseName} (${spec.schemaFile})`);
     }
@@ -167,7 +153,7 @@ function main() {
   const nextToml = injectIntoWranglerToml(currentToml, generatedBlock);
   fs.writeFileSync(WRANGLER_PATH, nextToml, 'utf8');
 
-  console.log('\nBerhasil memperbarui wrangler.toml dengan 2 binding D1 terisolasi (DB_FIT & DB_HEALTH).');
+  console.log('\nBerhasil memperbarui wrangler.toml dengan binding D1 DB_CULTURE (vz_culture_db).');
   console.log('Opsional migrasi eksplisit:');
   for (const spec of SERVICE_D1_SPECS) {
     console.log(`  npx wrangler d1 execute ${spec.databaseName} --remote --file=${spec.schemaFile}`);

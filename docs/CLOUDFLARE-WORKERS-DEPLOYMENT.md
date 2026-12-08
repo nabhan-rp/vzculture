@@ -1,66 +1,63 @@
-# Panduan Deploy 2-in-1 Cloudflare Workers — VZ Fit & VZ Health
+# Panduan Deploy Cloudflare Workers + OpenNext — VZ Culture (`culture.vz.gay`)
 
-Satu monorepo Next.js + satu Cloudflare Worker (`vzfithealth`) melayani dua subdomain resmi ekosistem `vz.gay` dengan arsitektur **1 Aplikasi = 1 Database D1 terisolasi** (selaras pola `vzrtc`, `vzdesk`, dan `vzbuilder`):
+VZ Culture menggunakan metode build dan deploy **OpenNext Cloudflare Workers** yang identik dengan **`nabhan-rp/vzlibrary`**, **`nabhan-rp/vzfithealth`**, dan **`nabhan-rp/vzbuilder`**:
 
-- **`fit.vz.gay`** → VZ Fit · D1 binding **`DB_FIT`** (`vz_fit_db`, 10 GB APAC)
-- **`health.vz.gay`** → VZ Health · D1 binding **`DB_HEALTH`** (`vz_health_db`, 10 GB APAC)
+- **Worker Name**: `vzculture`
+- **Entrypoint**: `cloudflare/worker-culture.mjs` (membungkus `.open-next/worker.js`)
+- **Subdomain Utama**: `culture.vz.gay` (`routes = [{ pattern = "culture.vz.gay/*", zone_name = "vz.gay" }]`)
+- **Compatibility Flags**: `nodejs_compat`, `global_fetch_strictly_public`
+- **Compatibility Date**: `2026-03-01`
+- **CPU Limit**: `30000` ms (`[limits] cpu_ms = 30000`)
 
-## 1. Instalasi Adapter Cloudflare (untuk Deploy Produksi)
+## 1. Konfigurasi Cloudflare Workers Builds (Git Integration)
 
+Atur kolom **Builds → Build configuration** di Cloudflare Dashboard sama persis seperti `vzlibrary`:
+
+- **Build command**: `npm run cf:build`
+- **Deploy command**: `npx wrangler deploy`
+- **Root directory**: `/`
+- **Exclude paths**: `node_modules/**, .git/`
+
+> Catatan: `scripts/build.mjs` juga sudah mendukung proteksi ganda (`NEXT_PRIVATE_STANDALONE` + `VZ_OPENNEXT_INNER_BUILD`) sehingga baik `npm run cf:build` maupun fallback `npm run build` di lingkungan `WORKERS_CI=1` akan menghasilkan bundle `.open-next/` tanpa rekursi.
+
+## 2. Provisioning Database D1 (`DB_CULTURE`) & KV (`CULTURE_CACHE_KV`)
+
+Pada deploy Git pertama, blok `[[d1_databases]]` dan `[[kv_namespaces]]` di `wrangler.toml` sengaja dikomentari agar `npx wrangler deploy` langsung berhasil tanpa error UUID 404. Setelah Worker aktif, buat resource di region **Asia-Pacific (APAC)**:
+
+### Cara Otomatis (CLI)
 ```bash
-npm install @opennextjs/cloudflare wrangler
+npm run db:provision-d1
+npx wrangler d1 execute vz_culture_db --remote --file=cloudflare/schema-culture.sql
+npx wrangler kv namespace create vzculture-cache-kv
 ```
 
-## 2. Provisioning 2 Database D1 Terisolasi (APAC) & KV Cache
+### Cara GUI (Cloudflare Dashboard)
+1. Buka **Storage & Databases → D1 SQL Database → Create** (Region: **APAC**, nama: `vz_culture_db`).
+2. Buka **Workers & Pages → vzculture → Settings → Bindings** atau buka komentar `[[d1_databases]]` di `wrangler.toml` lalu tempel UUID `database_id` untuk binding `DB_CULTURE`.
+3. (Opsional) Buat KV Namespace `vzculture-cache-kv` dan ikat ke binding `CULTURE_CACHE_KV`.
 
-Cara otomatis satu perintah (seperti `vzbuilder`):
+`lib/d1Router.ts` mendukung *Zero-Friction Auto-DDL*, sehingga tabel juga dipastikan tersedia otomatis pada request pertama.
 
-```bash
-node scripts/provision-d1.mjs --dry-run
-node scripts/provision-d1.mjs
-```
+## 3. Service Bindings Ekosistem `vz.gay`
 
-Atau secara manual via CLI / Cloudflare Dashboard (pilih lokasi **Asia-Pacific / APAC**):
+`wrangler.toml` sudah mengikat 4 Worker ekosistem di akun Cloudflare yang sama (identik dengan `vzlibrary`):
+- `WORKER_SELF_REFERENCE` → `vzculture`
+- `VZLIBRARY_SERVICE` → `vzlibrary`
+- `VZBUILDER_SERVICE` → `vzbuilder`
+- `VZDESK_SERVICE` → `vzdesk`
+- `VZLINKS_SERVICE` → `vzmail`
 
-```bash
-npx wrangler d1 create vz_fit_db --location=apac
-npx wrangler d1 create vz_health_db --location=apac
-
-npx wrangler d1 execute vz_fit_db --remote --file=cloudflare/schema-fit.sql
-npx wrangler d1 execute vz_health_db --remote --file=cloudflare/schema-health.sql
-
-npx wrangler kv namespace create vzfithealth-cache-kv
-```
-
-Tempel `database_id` masing-masing (`DB_FIT` & `DB_HEALTH`) dan ID KV ke `wrangler.toml`. `lib/d1Router.ts` juga mendukung *Zero-Friction Auto-DDL* sehingga tabel akan dipastikan tersedia otomatis saat runtime.
-
-## 3. Build & Deploy ke Cloudflare Workers
-
-```bash
-npx opennextjs-cloudflare build
-npx wrangler deploy
-```
-
-## 4. Konfigurasi DNS Cloudflare (`vz.gay`)
-
-Pastikan dua record proxied aktif di zona Cloudflare `vz.gay`:
-- `fit` → Proxied (ditangani oleh route `fit.vz.gay/*` di `wrangler.toml`)
-- `health` → Proxied (ditangani oleh route `health.vz.gay/*` di `wrangler.toml`)
-
-## 5. Endpoint SEO & Crawler AI
-
-Kedua subdomain otomatis menyediakan dokumen teroptimasi sesuai host aktif:
-- `/llms.txt` & `/llms-full.txt`
-- `/llvm.txt` & `/llvm-full.txt`
-- `/robots.txt` & `/sitemap.xml`
-- `/api/pwa-manifest?portal=fit|health`
-
-## 6. Konfigurasi Auth0 Multi-Subdomain (`accounts.vz.gay`)
-
-Aplikasi menggunakan SDK resmi `@auth0/auth0-spa-js` (PKCE, tanpa client secret) dengan isolasi sesi ketat per subdomain (login di `fit.vz.gay` tidak otomatis login di `health.vz.gay`).
+## 4. Konfigurasi Auth0 (`accounts.vz.gay`)
 
 Tambahkan URL berikut pada **Auth0 Dashboard → Applications → VZ Apps Ecosystem (`PqjsixbM2v5m1x9BWakveyXx8GuXj0Im`) → Settings**:
-- **Allowed Callback URLs**: `https://fit.vz.gay, https://health.vz.gay, http://localhost:3000`
-- **Allowed Logout URLs**: `https://fit.vz.gay, https://health.vz.gay, http://localhost:3000`
-- **Allowed Web Origins**: `https://fit.vz.gay, https://health.vz.gay, http://localhost:3000`
+- **Allowed Callback URLs**: `https://culture.vz.gay, http://localhost:3000`
+- **Allowed Logout URLs**: `https://culture.vz.gay, http://localhost:3000`
+- **Allowed Web Origins**: `https://culture.vz.gay, http://localhost:3000`
 
+## 5. Endpoint SEO, AI Crawler & Cron
+
+- `/llms.txt`, `/llms-full.txt`, `/llms`, `/llms-full`
+- `/llvm.txt`, `/llvm-full.txt`, `/llvm`, `/llvm-full`
+- `/robots.txt`, `/sitemap.xml`, `/humans.txt`
+- `/api/pwa-manifest?portal=culture`
+- Cron Trigger `*/15 * * * *` menghangatkan `/api/health-feeds` dan `/api/environment?city=yogyakarta`.

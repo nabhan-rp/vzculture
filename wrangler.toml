@@ -1,10 +1,10 @@
 #:schema node_modules/wrangler/config-schema.json
 name = "vzculture"
-main = "cloudflare/worker-fit-health.mjs"
+main = "cloudflare/worker-culture.mjs"
 compatibility_date = "2026-03-01"
 compatibility_flags = ["nodejs_compat", "global_fetch_strictly_public"]
 
-# Single-Subdomain Route on zone vz.gay (matching vzgreen & vzgames pattern)
+# Single-Subdomain Route on zone vz.gay (matching vzlibrary, vzfithealth & vzbuilder pattern)
 # MUST stay at top-level BEFORE any [table] or [[array]] headers in TOML!
 routes = [
   { pattern = "culture.vz.gay/*", zone_name = "vz.gay" }
@@ -14,7 +14,7 @@ routes = [
 directory = ".open-next/assets"
 binding = "ASSETS"
 
-# Required by @opennextjs/cloudflare for self-invocation & Cron cache warm-up
+# Required by @opennextjs/cloudflare for internal self-reference routing & Cron self-invocation
 [[services]]
 binding = "WORKER_SELF_REFERENCE"
 service = "vzculture"
@@ -27,10 +27,22 @@ crons = ["*/15 * * * *"]
 enabled = true
 head_sampling_rate = 1
 
+[observability.logs]
+enabled = true
+head_sampling_rate = 1
+invocation_logs = true
+persist = true
+
+[observability.traces]
+enabled = true
+head_sampling_rate = 1
+persist = true
+
 [limits]
 cpu_ms = 30000
 
 [vars]
+APP_URL = "https://culture.vz.gay"
 APP_CULTURE_DOMAIN = "culture.vz.gay"
 VZ_ECOSYSTEM_URL = "https://vz.gay"
 VZ_EDU_URL = "https://vz.gay/#edu"
@@ -40,6 +52,7 @@ VZ_JOURNAL_URL = "https://journal.vz.gay"
 VZ_SCIENCE_URL = "https://science.vz.gay"
 VZ_UNIFY_URL = "https://vz.gay/unify"
 VZ_GREEN_URL = "https://green.vz.gay"
+VZ_BUILDER_ORIGIN = "https://builder.vz.gay"
 VZ_DESK_ORIGIN = "https://desk.vz.gay"
 VZ_LINKS_ORIGIN = "https://links.vz.gay"
 VZ_SHORTLINK_DOMAIN = "imy.li"
@@ -51,24 +64,31 @@ COMPANY_BRAND = "galbay"
 
 # ==============================================================================
 # Cloudflare D1 Database Binding (APAC Region · 1 App = 1 DB: vz_culture_db)
-# Cara otomatis via CLI (APAC): jalankan `node scripts/provision-d1.mjs`
+# Sengaja dikomentari agar deploy Git pertama langsung lolos tanpa error UUID 404.
+# Cara otomatis via CLI (APAC): jalankan `npm run db:provision-d1`
+# Atau buat di Cloudflare Dashboard -> Storage & Databases -> D1 (APAC) lalu
+# hapus tanda `#` dan tempel database_id asli Anda di bawah ini:
 # === BEGIN AUTO-PROVISIONED MODULAR D1 SHARDS ===
-[[d1_databases]]
-binding = "DB_CULTURE"
-database_name = "vz_culture_db"
-database_id = "7a841092-3c5e-4812-9b14-6d82a1bc90ef"
+# [[d1_databases]]
+# binding = "DB_CULTURE"
+# database_name = "vz_culture_db"
+# database_id = "<ISI_UUID_D1_VZ_CULTURE_DB>"
 # === END AUTO-PROVISIONED MODULAR D1 SHARDS ===
 
-# Dedicated Edge Cache KV for Official Cultural/Museum RSS & Heritage Catalog snapshots
+# Optional Edge Cache KV for Official Cultural/Museum RSS & Heritage Catalog snapshots
 # Create via: npx wrangler kv namespace create vzculture-cache-kv
-[[kv_namespaces]]
-binding = "CULTURE_CACHE_KV"
-id = "b48821c94e5a4d7190231bc84910fe73"
+# [[kv_namespaces]]
+# binding = "CULTURE_CACHE_KV"
+# id = "<ISI_ID_KV_CULTURE_CACHE>"
 
 # Worker-to-Worker Service Bindings ke ekosistem vz.gay & VZ Edu (1 akun Cloudflare yang sama)
 [[services]]
 binding = "VZLIBRARY_SERVICE"
 service = "vzlibrary"
+
+[[services]]
+binding = "VZBUILDER_SERVICE"
+service = "vzbuilder"
 
 [[services]]
 binding = "VZDESK_SERVICE"

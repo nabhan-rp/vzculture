@@ -1,10 +1,12 @@
 /**
  * Cloudflare Worker Entrypoint for VZ Culture (culture.vz.gay).
- * Wraps the OpenNext Cloudflare bundle (.open-next/worker.js) to:
- * 1. Normalize and forward `X-VZ-Portal-Host` from incoming subdomain requests.
- * 2. Expose Cloudflare D1 (`DB_CULTURE`) and KV (`CULTURE_CACHE_KV`) bindings
- *    to server-side API routes for multi-user AES-256-GCM encrypted archive connector vaults.
- * 3. Run scheduled Cron warm-ups for Official Cultural RSS feeds and Open-Meteo heritage site climate caches.
+ * Wraps the OpenNext Cloudflare bundle (.open-next/worker.js) matching the exact
+ * architecture of nabhan-rp/vzlibrary, nabhan-rp/vzfithealth, and nabhan-rp/vzbuilder:
+ * 1. Normalizes and forwards `X-VZ-Portal-Host` from incoming subdomain requests.
+ * 2. Exposes Cloudflare D1 (`DB_CULTURE`), KV (`CULTURE_CACHE_KV`), and ecosystem
+ *    Service Bindings (`VZLIBRARY_SERVICE`, `VZDESK_SERVICE`, `VZBUILDER_SERVICE`, `VZLINKS_SERVICE`)
+ *    via `globalThis.__VZ_CF_ENV__` for Next.js API routes.
+ * 3. Runs scheduled Cron warm-ups for Official Cultural/UNESCO RSS feeds and heritage climate caches.
  */
 import openNextWorker from '../.open-next/worker.js';
 
@@ -16,12 +18,6 @@ function resolveCanonicalPortalHost(rawHost) {
     .replace(/:\d+$/, '');
   if (cleaned === 'culture.vz.gay' || cleaned.startsWith('culture.')) {
     return 'culture.vz.gay';
-  }
-  if (cleaned === 'health.vz.gay' || cleaned.startsWith('health.')) {
-    return 'health.vz.gay';
-  }
-  if (cleaned === 'fit.vz.gay' || cleaned.startsWith('fit.')) {
-    return 'fit.vz.gay';
   }
   return 'culture.vz.gay';
 }
@@ -38,10 +34,19 @@ const workerHandler = {
 
     const portalHost = resolveCanonicalPortalHost(incomingHost);
     const headers = new Headers(request.headers);
+    headers.set('x-vz-original-host', incomingHost);
     headers.set('x-vz-portal-host', portalHost);
 
     const forwardedRequest = new Request(request, { headers });
-    return openNextWorker.fetch(forwardedRequest, env, ctx);
+    const response = await openNextWorker.fetch(forwardedRequest, env, ctx);
+    const outHeaders = new Headers(response.headers);
+    outHeaders.set('X-VZ-Portal-Host', portalHost);
+
+    return new Response(response.body, {
+      status: response.status,
+      statusText: response.statusText,
+      headers: outHeaders,
+    });
   },
 
   async scheduled(_controller, env, ctx) {
