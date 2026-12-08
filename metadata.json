@@ -1,0 +1,8 @@
+{
+  "name": "Remix VZ Fit \u0026 VZ Health -\u003e VZ Culture",
+  "description": "VZ Culture (culture.vz.gay) — Portal edukasi terbuka seputar sejarah, tradisi, seni, bahasa, aksara, kajian kultural, agregator RSS museum/budaya resmi, dan warisan budaya dari berbagai penjuru dunia di ekosistem vz.gay.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

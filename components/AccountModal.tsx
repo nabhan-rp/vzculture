@@ -1,0 +1,387 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import {
+  CheckCircle2,
+  Database,
+  ExternalLink,
+  KeyRound,
+  Lock,
+  LogIn,
+  LogOut,
+  Moon,
+  RefreshCw,
+  ShieldCheck,
+  Sun,
+  UserPlus,
+  X,
+} from 'lucide-react';
+import { useAuth0Vz } from '@/components/Auth0ProviderClient';
+import type { Language, PortalService, ThemeMode } from '@/lib/types';
+
+interface AccountModalProps {
+  open: boolean;
+  onClose: () => void;
+  portal: PortalService;
+  lang: Language;
+  theme: ThemeMode;
+  setLang: (next: Language) => void;
+  setTheme: (next: ThemeMode) => void;
+  guestBmiCount: number;
+  migratedBmiCount: number;
+}
+
+export function AccountModal({
+  open,
+  onClose,
+  portal,
+  lang,
+  theme,
+  setLang,
+  setTheme,
+  guestBmiCount,
+  migratedBmiCount,
+}: AccountModalProps) {
+  const {
+    user,
+    isAuthenticated,
+    isLoading,
+    authError,
+    config,
+    sessionSecurity,
+    login,
+    signup,
+    logout,
+    verifyServerSession,
+  } = useAuth0Vz();
+
+  const [verifyingNow, setVerifyingNow] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, onClose]);
+
+  if (!open) return null;
+
+  const activeHost =
+    portal === 'culture'
+      ? 'culture.vz.gay'
+      : portal === 'health'
+        ? 'health.vz.gay'
+        : 'fit.vz.gay';
+  const brandLabel =
+    portal === 'culture' ? 'VZ Culture' : portal === 'health' ? 'VZ Health' : 'VZ Fit';
+
+  const handleManualVerify = async () => {
+    setVerifyingNow(true);
+    try {
+      await verifyServerSession();
+    } finally {
+      setVerifyingNow(false);
+    }
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="account-modal-title"
+      onClick={onClose}
+    >
+      <div
+        className="w-full max-w-lg rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-[#171310] text-stone-900 dark:text-stone-100 overflow-hidden shadow-xl"
+        onClick={(e) => e.stopPropagation()}
+      >
+        {/* Header */}
+        <div className="flex items-center justify-between px-6 py-4 border-b border-stone-200 dark:border-stone-800">
+          <div>
+            <h2 id="account-modal-title" className="font-display text-base font-semibold">
+              MyAccount · Akun vz.gay
+            </h2>
+            <p className="text-xs text-stone-500 dark:text-stone-400 mt-0.5 font-mono">
+              {config.domain} · {activeHost}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label={lang === 'id' ? 'Tutup jendela akun' : 'Close account dialog'}
+            className="w-9 h-9 inline-flex items-center justify-center rounded-lg text-stone-500 hover:text-stone-900 dark:hover:text-white hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors cursor-pointer"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        {/* Body */}
+        <div className="p-6 space-y-6">
+          {/* Official Auth0 Identity Block */}
+          {isLoading ? (
+            <div className="py-4 text-sm text-stone-500 dark:text-stone-400">
+              {lang === 'id' ? 'Memeriksa sesi masuk Auth0...' : 'Checking Auth0 session...'}
+            </div>
+          ) : isAuthenticated && user ? (
+            <div className="space-y-4 pb-5 border-b border-stone-200 dark:border-stone-800">
+              <div className="flex items-center justify-between gap-4">
+                <div className="flex items-center gap-3.5 min-w-0">
+                  {user.picture ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={user.picture}
+                      alt={user.name}
+                      referrerPolicy="no-referrer"
+                      className="w-11 h-11 rounded-lg object-cover border border-stone-200 dark:border-stone-700 shrink-0"
+                    />
+                  ) : (
+                    <div className="w-11 h-11 rounded-lg bg-amber-600/15 border border-amber-500/30 text-amber-800 dark:text-amber-400 font-display font-semibold flex items-center justify-center shrink-0">
+                      {user.avatarInitials}
+                    </div>
+                  )}
+                  <div className="min-w-0">
+                    <p className="font-medium text-stone-900 dark:text-white truncate">
+                      {user.name}
+                    </p>
+                    <p className="text-xs text-stone-500 dark:text-stone-400 truncate font-mono">
+                      {user.email || user.sub}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => void logout({ localSubdomainOnly: true })}
+                    title={
+                      lang === 'id'
+                        ? `Putuskan sesi hanya di ${activeHost}`
+                        : `Disconnect session on ${activeHost} only`
+                    }
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-lg border border-stone-200 dark:border-stone-700 text-stone-700 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors whitespace-nowrap cursor-pointer"
+                  >
+                    <Lock className="w-3.5 h-3.5" />
+                    <span>{lang === 'id' ? 'Kunci Subdomain' : 'Lock Host'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void logout()}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-rose-200 dark:border-rose-900/60 text-rose-700 dark:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors whitespace-nowrap cursor-pointer"
+                  >
+                    <LogOut className="w-3.5 h-3.5" />
+                    <span>{lang === 'id' ? 'Keluar SSO' : 'Sign Out'}</span>
+                  </button>
+                </div>
+              </div>
+
+              <div className="text-xs text-stone-600 dark:text-stone-300 space-y-1.5">
+                <p className="inline-flex items-center gap-1.5 text-emerald-700 dark:text-emerald-400 font-medium">
+                  <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                  <span>
+                    {lang === 'id'
+                      ? `Sesi aktif khusus untuk ${activeHost} (terisolasi per subdomain di ekosistem vz.gay).`
+                      : `Active session isolated strictly to ${activeHost} across the vz.gay ecosystem.`}
+                  </span>
+                </p>
+                {migratedBmiCount > 0 && (
+                  <p className="inline-flex items-center gap-1.5 text-amber-800 dark:text-amber-400">
+                    <Database className="w-3.5 h-3.5 shrink-0" />
+                    <span>
+                      {lang === 'id'
+                        ? `${migratedBmiCount} catatan kurasi lokal perangkat telah otomatis ditautkan ke akun Anda.`
+                        : `${migratedBmiCount} local device curatorial note(s) automatically bound to your account.`}
+                    </span>
+                  </p>
+                )}
+              </div>
+
+              {/* Hardened SSO Security Verification Card */}
+              <div className="p-3 rounded-lg bg-stone-50 dark:bg-stone-900/90 border border-stone-200 dark:border-stone-800 space-y-2 text-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 font-semibold text-stone-900 dark:text-white">
+                    <KeyRound className="w-3.5 h-3.5 text-amber-700 dark:text-amber-400" />
+                    <span>
+                      {lang === 'id'
+                        ? 'Keamanan Sesi SSO Terverifikasi'
+                        : 'Verified SSO Session Security'}
+                    </span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => void handleManualVerify()}
+                    disabled={verifyingNow}
+                    className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-800 text-[11px] font-medium text-stone-700 dark:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-700 cursor-pointer disabled:opacity-50"
+                  >
+                    <RefreshCw className={`w-3 h-3 ${verifyingNow ? 'animate-spin' : ''}`} />
+                    <span>{lang === 'id' ? 'Cek Sesi' : 'Verify Now'}</span>
+                  </button>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-[11px] text-stone-600 dark:text-stone-400 font-mono">
+                  <div>
+                    {lang === 'id' ? 'Mode Verifikasi:' : 'Verification:'}{' '}
+                    <span className="text-stone-900 dark:text-stone-200 font-semibold">
+                      {sessionSecurity.verified
+                        ? sessionSecurity.verificationMethod === 'jwks_rs256'
+                          ? 'RS256 JWKS'
+                          : 'Auth0 UserInfo'
+                        : 'Memory-Only PKCE'}
+                    </span>
+                  </div>
+                  <div>
+                    {lang === 'id' ? 'Penyimpanan Token:' : 'Token Cache:'}{' '}
+                    <span className="text-stone-900 dark:text-stone-200 font-semibold">
+                      Volatile RAM + SHA-256
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-4 pb-5 border-b border-stone-200 dark:border-stone-800">
+              <div className="space-y-1.5">
+                <p className="text-sm font-semibold text-stone-900 dark:text-white">
+                  {lang === 'id'
+                    ? `Masuk ke ${brandLabel} dengan Akun vz.gay`
+                    : `Sign in to ${brandLabel} with vz.gay Account`}
+                </p>
+                <p className="text-xs text-stone-500 dark:text-stone-400 leading-relaxed">
+                  {lang === 'id'
+                    ? `Diperlukan untuk memublikasikan diskusi di Forum Budaya, menyinkronkan catatan kajian, serta mengelola brankas konektor arsip museum terenkripsi AES-256-GCM di ${activeHost}.`
+                    : `Required to publish discussions on the Cultural Forum, sync study notes, and manage your AES-256-GCM encrypted museum archive connectors vault on ${activeHost}.`}
+                </p>
+              </div>
+
+              {guestBmiCount > 0 && (
+                <div className="p-3 rounded-lg bg-stone-50 dark:bg-stone-900 border border-stone-200 dark:border-stone-800 flex items-start gap-2.5 text-xs text-stone-700 dark:text-stone-300">
+                  <Database className="w-4 h-4 text-amber-700 dark:text-amber-400 shrink-0 mt-0.5" />
+                  <p>
+                    {lang === 'id'
+                      ? `${guestBmiCount} catatan kurasi lokal Anda tersimpan di penyimpanan lokal perangkat dan akan otomatis ditautkan ke akun begitu Anda masuk.`
+                      : `${guestBmiCount} local curatorial note(s) stored in your local device storage will automatically bind to your account upon sign-in.`}
+                  </p>
+                </div>
+              )}
+
+              {authError && (
+                <p
+                  role="alert"
+                  className="text-xs font-medium text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900 rounded-lg px-3 py-2"
+                >
+                  {authError}
+                </p>
+              )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => void login()}
+                  className="inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-semibold rounded-lg bg-amber-700 hover:bg-amber-800 text-white transition-colors whitespace-nowrap cursor-pointer"
+                >
+                  <LogIn className="w-4 h-4" />
+                  <span>{lang === 'id' ? 'Masuk (Auth0)' : 'Sign In (Auth0)'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void signup()}
+                  className="inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-semibold rounded-lg border border-stone-200 dark:border-stone-700 text-stone-800 dark:text-stone-100 hover:bg-stone-50 dark:hover:bg-stone-800 transition-colors whitespace-nowrap cursor-pointer"
+                >
+                  <UserPlus className="w-4 h-4" />
+                  <span>{lang === 'id' ? 'Daftar Akun Baru' : 'Create Account'}</span>
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Theme & Language Preferences */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="space-y-2">
+              <p className="text-xs font-medium text-stone-600 dark:text-stone-400">
+                {lang === 'id' ? 'Tampilan Tema' : 'Appearance'}
+              </p>
+              <div className="flex items-center p-1 rounded-lg bg-stone-100 dark:bg-stone-900 border border-stone-200 dark:border-stone-800">
+                <button
+                  type="button"
+                  onClick={() => setTheme('light')}
+                  className={`flex-1 inline-flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-md text-xs font-medium transition-colors cursor-pointer ${
+                    theme === 'light'
+                      ? 'bg-white dark:bg-stone-800 text-stone-900 dark:text-white shadow-xs'
+                      : 'text-stone-500 dark:text-stone-400 hover:text-stone-900 dark:hover:text-white'
+                  }`}
+                >
+                  <Sun className="w-3.5 h-3.5" />
+                  <span>{lang === 'id' ? 'Terang' : 'Light'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setTheme('dark')}
+                  className={`flex-1 inline-flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-md text-xs font-medium transition-colors cursor-pointer ${
+                    theme === 'dark'
+                      ? 'bg-white dark:bg-stone-800 text-stone-900 dark:text-white shadow-xs'
+                      : 'text-stone-500 dark:text-stone-400 hover:text-stone-900 dark:hover:text-white'
+                  }`}
+                >
+                  <Moon className="w-3.5 h-3.5" />
+                  <span>{lang === 'id' ? 'Gelap' : 'Dark'}</span>
+                </button>
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <p className="text-xs font-medium text-stone-600 dark:text-stone-400">
+                {lang === 'id' ? 'Bahasa Antarmuka' : 'Language'}
+              </p>
+              <div className="flex items-center p-1 rounded-lg bg-stone-100 dark:bg-stone-900 border border-stone-200 dark:border-stone-800">
+                <button
+                  type="button"
+                  onClick={() => setLang('id')}
+                  className={`flex-1 py-1.5 px-2 rounded-md text-xs font-medium transition-colors cursor-pointer ${
+                    lang === 'id'
+                      ? 'bg-white dark:bg-stone-800 text-stone-900 dark:text-white shadow-xs'
+                      : 'text-stone-500 dark:text-stone-400 hover:text-stone-900 dark:hover:text-white'
+                  }`}
+                >
+                  Indonesia
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setLang('en')}
+                  className={`flex-1 py-1.5 px-2 rounded-md text-xs font-medium transition-colors cursor-pointer ${
+                    lang === 'en'
+                      ? 'bg-white dark:bg-stone-800 text-stone-900 dark:text-white shadow-xs'
+                      : 'text-stone-500 dark:text-stone-400 hover:text-stone-900 dark:hover:text-white'
+                  }`}
+                >
+                  English
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* Ecosystem Footer */}
+          <div className="flex items-center justify-between pt-4 border-t border-stone-200 dark:border-stone-800 text-xs text-stone-500 dark:text-stone-400">
+            <span className="inline-flex items-center gap-1.5">
+              <ShieldCheck className="w-4 h-4 text-amber-700 dark:text-amber-400" />
+              <span>
+                {lang === 'id'
+                  ? 'SSO Terisolasi & Brankas AES-256-GCM · Ekosistem vz.gay'
+                  : 'Isolated SSO & AES-256-GCM Vault · vz.gay Ecosystem'}
+              </span>
+            </span>
+            <a
+              href="https://vz.gay"
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1 text-amber-800 dark:text-amber-400 hover:underline whitespace-nowrap shrink-0"
+            >
+              <span>Portal vz.gay</span>
+              <ExternalLink className="w-3.5 h-3.5" />
+            </a>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
