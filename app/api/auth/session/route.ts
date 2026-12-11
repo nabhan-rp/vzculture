@@ -3,7 +3,7 @@ import {
   checkApiRateLimit,
   purgeServerTokenCache,
   validateApiRequestSecurity,
-  verifyAuth0BearerToken,
+  verifyVzBearerToken,
   VZ_CLIENT_HEADER_NAME,
 } from '@/lib/auth0Config';
 import { resolvePortalFromRequest } from '@/lib/hostRouter';
@@ -19,8 +19,11 @@ function extractClientIp(req: NextRequest): string {
 }
 
 /**
- * Server-side Auth0 Bearer verification endpoint with RS256 JWKS signature check,
- * /userinfo fallback, per-IP rate limiting, and CSRF/Origin protection.
+ * Server-side Akun VZ Bearer verification endpoint:
+ * - ES256 / RS256 JWKS verification against https://accounts.vz.gay/.well-known/jwks.json
+ * - Service Binding VZACCOUNTS or pinned HTTPS /oauth/userinfo fallback
+ * - Dual-identity claims (sub, legacyAuth0Sub, email, vzMail)
+ * - Per-IP rate limiting and CSRF/Origin protection.
  */
 export async function GET(req: NextRequest) {
   const clientIp = extractClientIp(req);
@@ -54,7 +57,7 @@ export async function GET(req: NextRequest) {
   }
 
   const authHeader = req.headers.get('authorization');
-  const verified = await verifyAuth0BearerToken(authHeader);
+  const verified = await verifyVzBearerToken(authHeader);
 
   if (!verified) {
     return NextResponse.json(
@@ -71,7 +74,9 @@ export async function GET(req: NextRequest) {
     {
       authenticated: true,
       sub: verified.sub,
+      legacyAuth0Sub: verified.legacyAuth0Sub ?? null,
       email: verified.email ?? null,
+      vzMail: verified.vzMail ?? null,
       name: verified.name ?? null,
       verificationMethod: verified.verificationMethod,
       portal: portalTarget.service,

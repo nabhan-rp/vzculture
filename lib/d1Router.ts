@@ -18,6 +18,10 @@ export interface KvNamespaceLike {
   delete(key: string): Promise<void>;
 }
 
+export interface ServiceBindingLike {
+  fetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response>;
+}
+
 export interface FitHealthD1Env {
   /** Dedicated D1 database for VZ Culture (culture.vz.gay) — vz_culture_db */
   DB_CULTURE?: D1DatabaseLike;
@@ -28,6 +32,12 @@ export interface FitHealthD1Env {
   /** Dedicated Workers KV namespace — CULTURE_CACHE_KV / FIT_HEALTH_CACHE_KV */
   CULTURE_CACHE_KV?: KvNamespaceLike;
   FIT_HEALTH_CACHE_KV?: KvNamespaceLike;
+  /** Optional Cloudflare Service Binding to Akun VZ (`vzaccounts`) */
+  VZACCOUNTS?: ServiceBindingLike;
+  /** Shared secret for internal read-only RPC calls from myaccount.vz.gay / vztour */
+  INTERNAL_RPC_SECRET?: string;
+  /** Canonical Akun VZ OIDC issuer URL (https://accounts.vz.gay) */
+  VZ_ACCOUNTS_ISSUER?: string;
   /** Optional Worker master key override for AES-256-GCM vault */
   VAULT_MASTER_KEY?: string;
 }

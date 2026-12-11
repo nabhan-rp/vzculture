@@ -5,7 +5,6 @@ import {
   CheckCircle2,
   Database,
   ExternalLink,
-  KeyRound,
   Lock,
   LogIn,
   LogOut,
@@ -13,10 +12,11 @@ import {
   RefreshCw,
   ShieldCheck,
   Sun,
+  UserCog,
   UserPlus,
   X,
 } from 'lucide-react';
-import { useAuth0Vz } from '@/components/Auth0ProviderClient';
+import { useVzAccount } from '@/components/Auth0ProviderClient';
 import type { Language, PortalService, ThemeMode } from '@/lib/types';
 
 interface AccountModalProps {
@@ -53,7 +53,7 @@ export function AccountModal({
     signup,
     logout,
     verifyServerSession,
-  } = useAuth0Vz();
+  } = useVzAccount();
 
   const [verifyingNow, setVerifyingNow] = useState(false);
 
@@ -76,6 +76,7 @@ export function AccountModal({
         : 'fit.vz.gay';
   const brandLabel =
     portal === 'culture' ? 'VZ Culture' : portal === 'health' ? 'VZ Health' : 'VZ Fit';
+  const myAccountUrl = config.myAccountUrl || 'https://myaccount.vz.gay';
 
   const handleManualVerify = async () => {
     setVerifyingNow(true);
@@ -102,10 +103,10 @@ export function AccountModal({
         <div className="flex items-center justify-between px-6 py-4 border-b border-stone-200 dark:border-stone-800">
           <div>
             <h2 id="account-modal-title" className="font-display text-base font-semibold">
-              MyAccount · Akun vz.gay
+              {lang === 'id' ? 'Akun VZ' : 'VZ Account'}
             </h2>
-            <p className="text-xs text-stone-500 dark:text-stone-400 mt-0.5 font-mono">
-              {config.domain} · {activeHost}
+            <p className="text-xs text-stone-500 dark:text-stone-400 mt-0.5">
+              {brandLabel} · {activeHost}
             </p>
           </div>
           <button
@@ -120,10 +121,10 @@ export function AccountModal({
 
         {/* Body */}
         <div className="p-6 space-y-6">
-          {/* Official Auth0 Identity Block */}
+          {/* Akun VZ Identity Block */}
           {isLoading ? (
             <div className="py-4 text-sm text-stone-500 dark:text-stone-400">
-              {lang === 'id' ? 'Memeriksa sesi masuk Auth0...' : 'Checking Auth0 session...'}
+              {lang === 'id' ? 'Memeriksa sesi Akun VZ...' : 'Checking your VZ Account session...'}
             </div>
           ) : isAuthenticated && user ? (
             <div className="space-y-4 pb-5 border-b border-stone-200 dark:border-stone-800">
@@ -146,8 +147,8 @@ export function AccountModal({
                     <p className="font-medium text-stone-900 dark:text-white truncate">
                       {user.name}
                     </p>
-                    <p className="text-xs text-stone-500 dark:text-stone-400 truncate font-mono">
-                      {user.email || user.sub}
+                    <p className="text-xs text-stone-500 dark:text-stone-400 truncate">
+                      {user.email || user.vzMail || user.preferredUsername || 'Akun VZ'}
                     </p>
                   </div>
                 </div>
@@ -158,13 +159,13 @@ export function AccountModal({
                     onClick={() => void logout({ localSubdomainOnly: true })}
                     title={
                       lang === 'id'
-                        ? `Putuskan sesi hanya di ${activeHost}`
-                        : `Disconnect session on ${activeHost} only`
+                        ? `Keluar hanya dari ${brandLabel}`
+                        : `Sign out from ${brandLabel} only`
                     }
                     className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-lg border border-stone-200 dark:border-stone-700 text-stone-700 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors whitespace-nowrap cursor-pointer"
                   >
                     <Lock className="w-3.5 h-3.5" />
-                    <span>{lang === 'id' ? 'Kunci Subdomain' : 'Lock Host'}</span>
+                    <span>{lang === 'id' ? 'Kunci Sesi' : 'Lock Session'}</span>
                   </button>
                   <button
                     type="button"
@@ -172,7 +173,7 @@ export function AccountModal({
                     className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-rose-200 dark:border-rose-900/60 text-rose-700 dark:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors whitespace-nowrap cursor-pointer"
                   >
                     <LogOut className="w-3.5 h-3.5" />
-                    <span>{lang === 'id' ? 'Keluar SSO' : 'Sign Out'}</span>
+                    <span>{lang === 'id' ? 'Keluar' : 'Sign Out'}</span>
                   </button>
                 </div>
               </div>
@@ -182,8 +183,8 @@ export function AccountModal({
                   <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
                   <span>
                     {lang === 'id'
-                      ? `Sesi aktif khusus untuk ${activeHost} (terisolasi per subdomain di ekosistem vz.gay).`
-                      : `Active session isolated strictly to ${activeHost} across the vz.gay ecosystem.`}
+                      ? `Masuk sebagai anggota Akun VZ di ${brandLabel}.`
+                      : `Signed in with your VZ Account on ${brandLabel}.`}
                   </span>
                 </p>
                 {migratedBmiCount > 0 && (
@@ -192,21 +193,25 @@ export function AccountModal({
                     <span>
                       {lang === 'id'
                         ? `${migratedBmiCount} catatan kurasi lokal perangkat telah otomatis ditautkan ke akun Anda.`
-                        : `${migratedBmiCount} local device curatorial note(s) automatically bound to your account.`}
+                        : `${migratedBmiCount} local device curatorial note(s) automatically linked to your account.`}
                     </span>
                   </p>
                 )}
               </div>
 
-              {/* Hardened SSO Security Verification Card */}
-              <div className="p-3 rounded-lg bg-stone-50 dark:bg-stone-900/90 border border-stone-200 dark:border-stone-800 space-y-2 text-xs">
+              {/* Account Management & Session Status Card */}
+              <div className="p-3.5 rounded-lg bg-stone-50 dark:bg-stone-900/90 border border-stone-200 dark:border-stone-800 space-y-2.5 text-xs">
                 <div className="flex items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-1.5 font-semibold text-stone-900 dark:text-white">
-                    <KeyRound className="w-3.5 h-3.5 text-amber-700 dark:text-amber-400" />
+                    <ShieldCheck className="w-4 h-4 text-amber-700 dark:text-amber-400" />
                     <span>
-                      {lang === 'id'
-                        ? 'Keamanan Sesi SSO Terverifikasi'
-                        : 'Verified SSO Session Security'}
+                      {sessionSecurity.verified
+                        ? lang === 'id'
+                          ? 'Sesi Akun Terverifikasi'
+                          : 'Verified Account Session'
+                        : lang === 'id'
+                          ? 'Sesi Aktif di Perangkat Ini'
+                          : 'Active Session on This Device'}
                     </span>
                   </span>
                   <button
@@ -216,26 +221,25 @@ export function AccountModal({
                     className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-800 text-[11px] font-medium text-stone-700 dark:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-700 cursor-pointer disabled:opacity-50"
                   >
                     <RefreshCw className={`w-3 h-3 ${verifyingNow ? 'animate-spin' : ''}`} />
-                    <span>{lang === 'id' ? 'Cek Sesi' : 'Verify Now'}</span>
+                    <span>{lang === 'id' ? 'Periksa Sesi' : 'Verify Session'}</span>
                   </button>
                 </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-[11px] text-stone-600 dark:text-stone-400 font-mono">
-                  <div>
-                    {lang === 'id' ? 'Mode Verifikasi:' : 'Verification:'}{' '}
-                    <span className="text-stone-900 dark:text-stone-200 font-semibold">
-                      {sessionSecurity.verified
-                        ? sessionSecurity.verificationMethod === 'jwks_rs256'
-                          ? 'RS256 JWKS'
-                          : 'Auth0 UserInfo'
-                        : 'Memory-Only PKCE'}
-                    </span>
-                  </div>
-                  <div>
-                    {lang === 'id' ? 'Penyimpanan Token:' : 'Token Cache:'}{' '}
-                    <span className="text-stone-900 dark:text-stone-200 font-semibold">
-                      Volatile RAM + SHA-256
-                    </span>
-                  </div>
+                <div className="pt-1 flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-stone-600 dark:text-stone-400">
+                    {lang === 'id'
+                      ? 'Kelola profil, privasi, dan ringkasan layanan Anda di satu tempat.'
+                      : 'Manage your profile, privacy, and service summary in one place.'}
+                  </span>
+                  <a
+                    href={myAccountUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-700 hover:bg-amber-800 text-white font-semibold transition-colors whitespace-nowrap"
+                  >
+                    <UserCog className="w-3.5 h-3.5" />
+                    <span>{lang === 'id' ? 'Kelola Akun VZ' : 'Manage VZ Account'}</span>
+                    <ExternalLink className="w-3 h-3" />
+                  </a>
                 </div>
               </div>
             </div>
@@ -244,13 +248,13 @@ export function AccountModal({
               <div className="space-y-1.5">
                 <p className="text-sm font-semibold text-stone-900 dark:text-white">
                   {lang === 'id'
-                    ? `Masuk ke ${brandLabel} dengan Akun vz.gay`
-                    : `Sign in to ${brandLabel} with vz.gay Account`}
+                    ? `Masuk ke ${brandLabel} dengan Akun VZ`
+                    : `Sign in to ${brandLabel} with your VZ Account`}
                 </p>
                 <p className="text-xs text-stone-500 dark:text-stone-400 leading-relaxed">
                   {lang === 'id'
-                    ? `Diperlukan untuk memublikasikan diskusi di Forum Budaya, menyinkronkan catatan kajian, serta mengelola brankas konektor arsip museum terenkripsi AES-256-GCM di ${activeHost}.`
-                    : `Required to publish discussions on the Cultural Forum, sync study notes, and manage your AES-256-GCM encrypted museum archive connectors vault on ${activeHost}.`}
+                    ? 'Masuk untuk ikut berdiskusi di Forum Budaya, menyimpan catatan kurasi lintas perangkat, dan mengelola sumber referensi arsip museum pilihan Anda.'
+                    : 'Sign in to join discussions on the Cultural Forum, keep your curatorial notes synced across devices, and manage your preferred museum archive connections.'}
                 </p>
               </div>
 
@@ -259,8 +263,8 @@ export function AccountModal({
                   <Database className="w-4 h-4 text-amber-700 dark:text-amber-400 shrink-0 mt-0.5" />
                   <p>
                     {lang === 'id'
-                      ? `${guestBmiCount} catatan kurasi lokal Anda tersimpan di penyimpanan lokal perangkat dan akan otomatis ditautkan ke akun begitu Anda masuk.`
-                      : `${guestBmiCount} local curatorial note(s) stored in your local device storage will automatically bind to your account upon sign-in.`}
+                      ? `${guestBmiCount} catatan kurasi lokal Anda tersimpan di perangkat ini dan akan otomatis ditautkan ke Akun VZ begitu Anda masuk.`
+                      : `${guestBmiCount} local curatorial note(s) saved on this device will automatically link to your VZ Account when you sign in.`}
                   </p>
                 </div>
               )}
@@ -281,7 +285,7 @@ export function AccountModal({
                   className="inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-semibold rounded-lg bg-amber-700 hover:bg-amber-800 text-white transition-colors whitespace-nowrap cursor-pointer"
                 >
                   <LogIn className="w-4 h-4" />
-                  <span>{lang === 'id' ? 'Masuk (Auth0)' : 'Sign In (Auth0)'}</span>
+                  <span>{lang === 'id' ? 'Masuk Akun VZ' : 'Sign In with VZ Account'}</span>
                 </button>
                 <button
                   type="button"
@@ -289,7 +293,7 @@ export function AccountModal({
                   className="inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-semibold rounded-lg border border-stone-200 dark:border-stone-700 text-stone-800 dark:text-stone-100 hover:bg-stone-50 dark:hover:bg-stone-800 transition-colors whitespace-nowrap cursor-pointer"
                 >
                   <UserPlus className="w-4 h-4" />
-                  <span>{lang === 'id' ? 'Daftar Akun Baru' : 'Create Account'}</span>
+                  <span>{lang === 'id' ? 'Daftar Akun Baru' : 'Create VZ Account'}</span>
                 </button>
               </div>
             </div>
@@ -361,20 +365,22 @@ export function AccountModal({
           </div>
 
           {/* Ecosystem Footer */}
-          <div className="flex items-center justify-between pt-4 border-t border-stone-200 dark:border-stone-800 text-xs text-stone-500 dark:text-stone-400">
-            <span className="inline-flex items-center gap-1.5">
-              <ShieldCheck className="w-4 h-4 text-amber-700 dark:text-amber-400" />
-              <span>
-                {lang === 'id'
-                  ? 'SSO Terisolasi & Brankas AES-256-GCM · Ekosistem vz.gay'
-                  : 'Isolated SSO & AES-256-GCM Vault · vz.gay Ecosystem'}
-              </span>
-            </span>
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-4 border-t border-stone-200 dark:border-stone-800 text-xs text-stone-500 dark:text-stone-400">
+            <a
+              href={myAccountUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 font-medium text-amber-800 dark:text-amber-400 hover:underline whitespace-nowrap"
+            >
+              <UserCog className="w-4 h-4" />
+              <span>{lang === 'id' ? 'Kelola Akun (myaccount.vz.gay)' : 'Manage Account (myaccount.vz.gay)'}</span>
+              <ExternalLink className="w-3.5 h-3.5" />
+            </a>
             <a
               href="https://vz.gay"
               target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-1 text-amber-800 dark:text-amber-400 hover:underline whitespace-nowrap shrink-0"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white hover:underline whitespace-nowrap shrink-0"
             >
               <span>Portal vz.gay</span>
               <ExternalLink className="w-3.5 h-3.5" />

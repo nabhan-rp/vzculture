@@ -3,8 +3,9 @@ import {
   checkApiRateLimit,
   deriveSsoOwnerKey,
   validateApiRequestSecurity,
-  verifyAuth0BearerToken,
+  verifyVzBearerToken,
   VZ_CLIENT_HEADER_NAME,
+  type VerifiedAuth0Session,
 } from '@/lib/auth0Config';
 import {
   deleteEncryptedConnectorVar,
@@ -24,9 +25,38 @@ function extractClientIp(req: NextRequest): string {
 }
 
 /**
+ * Dual-identity actorKey resolution so migrated Akun VZ users retain access
+ * to encrypted archive connectors saved under their legacy Auth0 identity.
+ */
+async function resolveDualIdentityVaultActorKey(verified: VerifiedAuth0Session): Promise<string> {
+  const primaryKey = deriveSsoOwnerKey(verified.sub, 'culture');
+  const primarySummaries = await listUserConnectorVaultSummary(primaryKey);
+  if (primarySummaries.some((c) => c.configuredVars.length > 0)) {
+    return primaryKey;
+  }
+
+  const fallbackKeys: string[] = [deriveSsoOwnerKey(verified.sub, 'fit')];
+  if (verified.legacyAuth0Sub) {
+    fallbackKeys.push(
+      deriveSsoOwnerKey(verified.legacyAuth0Sub, 'culture'),
+      deriveSsoOwnerKey(verified.legacyAuth0Sub, 'fit')
+    );
+  }
+
+  for (const candidateKey of fallbackKeys) {
+    const summaries = await listUserConnectorVaultSummary(candidateKey);
+    if (summaries.some((c) => c.configuredVars.length > 0)) {
+      return candidateKey;
+    }
+  }
+
+  return primaryKey;
+}
+
+/**
  * GET /api/connectors/vault
  * Returns the authenticated user's multi-variable connector vault summary.
- * Plaintext secrets are NEVER returned to the browser; only masked previews (••••••••••••abcd) are sent.
+ * Plaintext secrets are NEVER returned to the browser; only masked previews are sent.
  */
 export async function GET(req: NextRequest) {
   const clientIp = extractClientIp(req);
@@ -38,21 +68,20 @@ export async function GET(req: NextRequest) {
     );
   }
 
-  const verified = await verifyAuth0BearerToken(req.headers.get('authorization'));
+  const verified = await verifyVzBearerToken(req.headers.get('authorization'));
   if (!verified) {
     return NextResponse.json(
-      { error: 'Authentication required. Please sign in with Auth0.' },
+      { error: 'Silakan masuk dengan Akun VZ terlebih dahulu.' },
       { status: 401, headers: { 'Cache-Control': 'no-store' } }
     );
   }
 
-  const actorKey = deriveSsoOwnerKey(verified.sub, 'fit');
+  const actorKey = await resolveDualIdentityVaultActorKey(verified);
   const connectors = await listUserConnectorVaultSummary(actorKey);
 
   return NextResponse.json(
     {
       actorKey,
-      encryptionAlgorithm: 'AES-256-GCM (PBKDF2-SHA256 100k)',
       connectors,
     },
     { status: 200, headers: { 'Cache-Control': 'no-store' } }
@@ -87,10 +116,10 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const verified = await verifyAuth0BearerToken(req.headers.get('authorization'));
+  const verified = await verifyVzBearerToken(req.headers.get('authorization'));
   if (!verified) {
     return NextResponse.json(
-      { error: 'Unauthorized. Please sign in with your vz.gay account.' },
+      { error: 'Silakan masuk dengan Akun VZ terlebih dahulu.' },
       { status: 401, headers: { 'Cache-Control': 'no-store' } }
     );
   }
@@ -133,7 +162,7 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const actorKey = deriveSsoOwnerKey(verified.sub, 'fit');
+  const actorKey = await resolveDualIdentityVaultActorKey(verified);
   const savedVars = await saveEncryptedConnectorVars({
     actorKey,
     providerId: body.providerId,
@@ -184,7 +213,7 @@ export async function DELETE(req: NextRequest) {
     );
   }
 
-  const verified = await verifyAuth0BearerToken(req.headers.get('authorization'));
+  const verified = await verifyVzBearerToken(req.headers.get('authorization'));
   if (!verified) {
     return NextResponse.json(
       { error: 'Unauthorized' },
@@ -215,7 +244,7 @@ export async function DELETE(req: NextRequest) {
     );
   }
 
-  const actorKey = deriveSsoOwnerKey(verified.sub, 'fit');
+  const actorKey = await resolveDualIdentityVaultActorKey(verified);
   const deletedCount = await deleteEncryptedConnectorVar({
     actorKey,
     providerId: providerIdRaw,

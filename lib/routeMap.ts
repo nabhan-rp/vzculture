@@ -57,12 +57,12 @@ export const CULTURE_MODULE_ROUTES: PortalNavRoute[] = [
     path: '/feeds',
     labelId: 'RSS & Arsip',
     labelEn: 'RSS & Archives',
-    titleId: 'Agregator RSS Budaya Resmi & Brankas Konektor Museum AES-256-GCM',
-    titleEn: 'Official Cultural RSS Aggregator & AES-256-GCM Museum Connectors',
+    titleId: 'Agregator RSS Budaya Resmi & Brankas Konektor Museum',
+    titleEn: 'Official Cultural RSS Aggregator & Museum Archive Connectors',
     descId:
-      'Buletin budaya dan sejarah resmi dari Kemendikbudristek, UNESCO World Heritage, Smithsonian, Antara Kebudayaan, dan Europeana, dilengkapi brankas konektor API arsip terenkripsi AES-256-GCM.',
+      'Buletin budaya dan sejarah resmi dari Kemendikbudristek, UNESCO World Heritage, Smithsonian, Antara Kebudayaan, dan Europeana, dilengkapi brankas konektor koleksi arsip terbuka.',
     descEn:
-      'Verified cultural and historical feeds from Kemendikbudristek, UNESCO World Heritage, Smithsonian, Antara Culture, and Europeana, paired with an AES-256-GCM encrypted museum API vault.',
+      'Verified cultural and historical feeds from Kemendikbudristek, UNESCO World Heritage, Smithsonian, Antara Culture, and Europeana, paired with a protected museum archive connector vault.',
     portal: 'culture',
   },
   {

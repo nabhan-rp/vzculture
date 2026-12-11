@@ -45,13 +45,13 @@ export function ConnectorsPageClient() {
         }
         title={
           lang === 'id'
-            ? 'Brankas Konektor Museum Terenkripsi AES-256-GCM & Warisan Kuliner'
-            : 'AES-256-GCM Encrypted Museum Connectors Vault & Culinary Heritage'
+            ? 'Brankas Konektor Arsip Museum & Warisan Kuliner'
+            : 'Museum Archive Connectors Vault & Culinary Heritage'
         }
         description={
           lang === 'id'
-            ? 'Kelola kredensial OAuth 2.0 dan kunci API koleksi terbuka (Europeana, Smithsonian, UNESCO, Wikidata, VZ Green) dengan enkripsi AES-256-GCM per akun.'
-            : 'Manage OAuth 2.0 credentials and open culture API keys (Europeana, Smithsonian, UNESCO, Wikidata, VZ Green) with per-account AES-256-GCM encryption.'
+            ? 'Kelola akses dan kunci koleksi terbuka (Europeana, Smithsonian, UNESCO, Wikidata, VZ Green) dengan perlindungan enkripsi khusus per Akun VZ.'
+            : 'Manage open culture collection access and keys (Europeana, Smithsonian, UNESCO, Wikidata, VZ Green) with private per-account protection.'
         }
       />
 

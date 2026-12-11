@@ -234,8 +234,8 @@ export function SportsCommunityTimeline({
             </p>
             <p className="text-xs text-slate-500 dark:text-slate-400">
               {lang === 'id'
-                ? 'Pengunjung tamu dapat membaca seluruh kiriman publik. Masuk dengan akun vz.gay (Auth0) untuk mengirim, membalas, atau memberi apresiasi.'
-                : 'Guests can browse all public updates freely. Sign in with your vz.gay Auth0 account to post, reply, or send cheers.'}
+                ? 'Pengunjung tamu dapat membaca seluruh kiriman publik. Masuk dengan Akun VZ untuk mengirim, membalas, atau memberi apresiasi.'
+                : 'Guests can browse all public updates freely. Sign in with your VZ Account to post, reply, or send cheers.'}
             </p>
           </div>
           <button

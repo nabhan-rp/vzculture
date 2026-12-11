@@ -90,10 +90,20 @@ export function BrandFooter({ portal, lang, homeHref }: BrandFooterProps) {
           <ul className="space-y-1.5">
             <li>
               <a
-                href="https://vz.gay/#edu"
+                href="https://myaccount.vz.gay"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="hover:text-stone-900 dark:hover:text-white hover:underline font-medium text-amber-800 dark:text-amber-400"
+              >
+                {lang === 'id' ? 'Kelola Akun (myaccount.vz.gay)' : 'VZ Account (myaccount.vz.gay)'}
+              </a>
+            </li>
+            <li>
+              <a
+                href="https://vz.gay/#edu"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="hover:text-stone-900 dark:hover:text-white hover:underline"
               >
                 vz.gay/#edu (63 Layanan)
               </a>

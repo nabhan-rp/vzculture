@@ -738,8 +738,8 @@ function VzWorkspaceInner({
         setAccountModalOpen(true);
         return {
           ok: false,
-          messageId: 'Silakan masuk ke akun Auth0 terlebih dahulu.',
-          messageEn: 'Please sign in with your Auth0 account first.',
+          messageId: 'Silakan masuk ke Akun VZ terlebih dahulu.',
+          messageEn: 'Please sign in with your VZ Account first.',
           syncedCount: 0,
           decryptedVarsUsed: [],
         };

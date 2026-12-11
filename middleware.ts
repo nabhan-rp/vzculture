@@ -7,13 +7,18 @@ const CONTENT_SECURITY_POLICY = [
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "font-src 'self' https://fonts.gstatic.com data:",
   "img-src 'self' data: blob: https:",
-  "connect-src 'self' https://accounts.vz.gay https://*.auth0.com https://api.open-meteo.com https://air-quality-api.open-meteo.com",
-  "frame-src 'self' https://accounts.vz.gay https://*.auth0.com",
+  "connect-src 'self' https://accounts.vz.gay https://myaccount.vz.gay https://api.open-meteo.com https://air-quality-api.open-meteo.com",
+  "frame-src 'self' https://accounts.vz.gay https://myaccount.vz.gay",
   "base-uri 'self'",
   "form-action 'self' https://accounts.vz.gay",
 ].join('; ');
 
 export function middleware(req: NextRequest) {
+  // Fast pass-through for internal Cloudflare Service Binding RPC routes
+  if (req.nextUrl.pathname.startsWith('/internal/')) {
+    return NextResponse.next();
+  }
+
   const incomingHost =
     req.headers.get('x-vz-portal-host') ||
     req.headers.get('x-forwarded-host') ||

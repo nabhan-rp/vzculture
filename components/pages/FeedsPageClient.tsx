@@ -68,13 +68,13 @@ export function FeedsPageClient({ initialFeeds }: FeedsPageClientProps) {
         }
         title={
           lang === 'id'
-            ? 'Agregasi RSS Budaya Resmi & Brankas Konektor Arsip Terenkripsi AES-256-GCM'
-            : 'Official Cultural RSS Aggregator & AES-256-GCM Encrypted Museum Connectors Vault'
+            ? 'Agregasi RSS Budaya Resmi & Brankas Konektor Arsip'
+            : 'Official Cultural RSS Aggregator & Museum Archive Connectors'
         }
         description={
           lang === 'id'
-            ? 'Umpan langsung dari Kemendikbudristek Indonesiana, ANTARA Kebudayaan, UNESCO World Heritage, Smithsonian, dan Europeana, dilengkapi brankas kredensial API koleksi terbuka terenkripsi AES-256-GCM serta katalog warisan kuliner Nusantara.'
-            : 'Live bulletins from Kemendikbudristek Indonesiana, ANTARA Culture, UNESCO World Heritage, Smithsonian, and Europeana, paired with an AES-256-GCM encrypted open culture API vault and Nusantara culinary heritage catalog.'
+            ? 'Umpan langsung dari Kemendikbudristek Indonesiana, ANTARA Kebudayaan, UNESCO World Heritage, Smithsonian, dan Europeana, dilengkapi brankas akses koleksi terbuka yang terlindungi serta katalog warisan kuliner Nusantara.'
+            : 'Live bulletins from Kemendikbudristek Indonesiana, ANTARA Culture, UNESCO World Heritage, Smithsonian, and Europeana, paired with a protected open culture archive vault and Nusantara culinary heritage catalog.'
         }
       />
 

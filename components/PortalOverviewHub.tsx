@@ -91,7 +91,7 @@ export function PortalOverviewHub({
                   : 'International Culture Education'}
               </span>
               <span aria-hidden="true"> · </span>
-              <span>AES-256-GCM Encrypted</span>
+              <span>{lang === 'id' ? 'Akses Terbuka' : 'Open Access'}</span>
             </p>
 
             <h1 className="font-display text-3xl sm:text-4xl lg:text-[2.65rem] font-bold tracking-tight text-stone-900 dark:text-white leading-[1.12] text-balance">
@@ -468,13 +468,13 @@ export function PortalOverviewHub({
               className="font-display text-xl font-bold text-stone-900 dark:text-white"
             >
               {lang === 'id'
-                ? 'Catat Kurasi Lokal sebagai Tamu, Sinkronkan dengan Akun vz.gay'
-                : 'Save Curatorial Notes Locally as a Guest, Bind Anytime with vz.gay'}
+                ? 'Catat Kurasi Lokal sebagai Tamu, Sinkronkan dengan Akun VZ'
+                : 'Save Curatorial Notes Locally as a Guest, Sync with Your VZ Account'}
             </h2>
             <p className="text-sm text-stone-600 dark:text-stone-300 leading-relaxed">
               {lang === 'id'
-                ? 'Catatan lapangan kuratorial dan sitasi kajian Anda tersimpan aman di penyimpanan lokal perangkat dan otomatis tertaut saat login akun Auth0 vz.gay. Masuk untuk berdiskusi di Forum Budaya terbuka atau mengelola brankas kredensial API museum terenkripsi AES-256-GCM.'
-                : 'Your curatorial field notes and study citations are saved in local device storage and automatically bind upon signing in with your vz.gay Auth0 account. Sign in to post in the open Cultural Forum or manage your AES-256-GCM encrypted museum API vault.'}
+                ? 'Catatan lapangan kuratorial dan sitasi kajian Anda tersimpan aman di perangkat ini dan otomatis tertaut saat Anda masuk dengan Akun VZ. Masuk untuk berdiskusi di Forum Budaya terbuka atau mengelola koleksi referensi arsip museum pilihan Anda.'
+                : 'Your curatorial field notes and study citations are saved safely on this device and automatically link when you sign in with your VZ Account. Sign in to join discussions on the open Cultural Forum or manage your museum archive references.'}
             </p>
           </div>
 
@@ -549,8 +549,8 @@ export function PortalOverviewHub({
             </p>
             <p className="text-stone-600 dark:text-stone-300 leading-relaxed">
               {lang === 'id'
-                ? 'Master Hub perpustakaan digital 5-Database D1 (books.vz.gay, comic.vz.gay, manga.vz.gay, science.vz.gay) untuk literatur sejarah & naskah.'
-                : '5-Database D1 digital library master hub (books.vz.gay, comic.vz.gay, manga.vz.gay, science.vz.gay) for historical literature & manuscripts.'}
+                ? 'Pusat perpustakaan digital terpadu (books.vz.gay, comic.vz.gay, manga.vz.gay, science.vz.gay) untuk literatur sejarah dan naskah.'
+                : 'Integrated digital library hub (books.vz.gay, comic.vz.gay, manga.vz.gay, science.vz.gay) for historical literature and manuscripts.'}
             </p>
           </a>
 
@@ -565,12 +565,12 @@ export function PortalOverviewHub({
               <ArrowUpRight className="w-3.5 h-3.5" />
             </div>
             <p className="font-display text-sm font-bold text-stone-900 dark:text-white">
-              VZ Journal (Open DOI & OJS 3.6)
+              VZ Journal (Open DOI)
             </p>
             <p className="text-stone-600 dark:text-stone-300 leading-relaxed">
               {lang === 'id'
-                ? 'Penerbitan jurnal ilmiah humaniora & kebudayaan hybrid serverless dengan Open DOI, matriks sitasi, serta mesin OJS 3.6.'
-                : 'Hybrid serverless scholarly humanities & cultural journal publishing with Open DOI, citation matrix, and OJS 3.6 engine.'}
+                ? 'Penerbitan jurnal ilmiah humaniora dan kebudayaan terbuka lengkap dengan Open DOI serta matriks sitasi.'
+                : 'Open scholarly humanities and cultural journal publishing complete with Open DOI and citation matrix.'}
             </p>
           </a>
 

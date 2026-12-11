@@ -162,8 +162,8 @@ export function ConnectorsAndNutritionPanel({
         tone: 'ok',
         message:
           lang === 'id'
-            ? `${result.savedCount ?? Object.keys(payload).length} variabel untuk ${activeConnector.name} berhasil dienkripsi dengan standar AES-256-GCM (terikat ke akun ${authUser.ownerKey}). Nilai asli telah disamarkan (******).`
-            : `${result.savedCount ?? Object.keys(payload).length} variable(s) for ${activeConnector.name} encrypted with AES-256-GCM (bound to ${authUser.ownerKey}). Values are masked (******).`,
+            ? `${result.savedCount ?? Object.keys(payload).length} variabel untuk ${activeConnector.name} berhasil disimpan aman untuk akun ${authUser.ownerKey}. Nilai asli telah disamarkan (******).`
+            : `${result.savedCount ?? Object.keys(payload).length} variable(s) for ${activeConnector.name} saved securely for ${authUser.ownerKey}. Values are masked (******).`,
       });
     } else {
       setVaultBanner({
@@ -224,8 +224,8 @@ export function ConnectorsAndNutritionPanel({
       tone: 'info',
       message:
         lang === 'id'
-          ? `Sedang memverifikasi kredensial terenkripsi AES-256-GCM untuk ${providerId} dan menyinkronkan aktivitas...`
-          : `Verifying AES-256-GCM encrypted credentials for ${providerId} and synchronizing activities...`,
+          ? `Sedang memverifikasi koneksi tersimpan untuk ${providerId} dan menyinkronkan data...`
+          : `Verifying saved credentials for ${providerId} and synchronizing data...`,
     });
 
     const res = await onSyncConnectorViaWorker(providerId, xmlOrGpxPayload);
@@ -329,8 +329,8 @@ export function ConnectorsAndNutritionPanel({
           <div>
             <p className="text-xs font-medium text-stone-500 dark:text-stone-400">
               {lang === 'id'
-                ? 'Brankas Kredensial Terenkripsi AES-256-GCM · Multi-Pengguna · Impor Rute Cagar .GPX & Katalog .XML'
-                : 'AES-256-GCM Encrypted Credentials Vault · Multi-User · Heritage Route .GPX & .XML Importer'}
+                ? 'Brankas Koneksi Pribadi · Impor Rute Cagar .GPX & Katalog .XML'
+                : 'Private Credentials Vault · Heritage Route .GPX & .XML Importer'}
             </p>
             <h2
               id="connectors-heading"
@@ -567,19 +567,23 @@ export function ConnectorsAndNutritionPanel({
       >
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-5 border-b border-slate-100 dark:border-slate-800">
           <div className="space-y-1">
-            <div className="inline-flex items-center gap-2 text-xs font-mono font-semibold text-emerald-700 dark:text-emerald-400">
+            <div className="inline-flex items-center gap-2 text-xs font-semibold text-emerald-700 dark:text-emerald-400">
               <ShieldCheck className="w-4 h-4" />
-              <span>AES-256-GCM · PBKDF2-SHA256 (100k) · Multi-Users · Multi-Vars</span>
+              <span>
+                {lang === 'id'
+                  ? 'Brankas Pribadi Terlindungi · Terikat ke Akun VZ'
+                  : 'Protected Private Vault · Bound to VZ Account'}
+              </span>
             </div>
             <h2 className="font-display text-xl font-bold text-slate-900 dark:text-white">
               {lang === 'id'
-                ? 'Dashboard Brankas Variabel Konektor Terenkripsi'
-                : 'Encrypted Connector Variables Vault Dashboard'}
+                ? 'Brankas Kunci Konektor Arsip'
+                : 'Archive Connector Credentials Vault'}
             </h2>
             <p className="text-xs text-slate-600 dark:text-slate-300 max-w-3xl leading-relaxed">
               {lang === 'id'
-                ? 'Isi kredensial OAuth, token akses, atau variabel kustom langsung dari antarmuka web ini. Setiap variabel dienkripsi dengan kunci kriptografi AES-256-GCM khusus akun Anda, selalu ditampilkan tersamar (******), dan hanya dibuka saat menjalankan sinkronisasi.'
-                : 'Configure OAuth credentials, access tokens, or custom variables directly from this web dashboard. Every variable is encrypted with a per-account AES-256-GCM cryptographic key, displayed masked (******), and unlocked only during live sync.'}
+                ? 'Simpan kunci akses atau pengaturan konektor koleksi budaya langsung dari halaman ini. Setiap nilai dilindungi khusus untuk Akun VZ Anda, selalu ditampilkan tersamar (******), dan hanya dipakai saat sinkronisasi berjalan.'
+                : 'Configure access keys or custom connector settings directly from this page. Every value is privately protected for your VZ Account, always displayed masked (******), and used only during live sync.'}
             </p>
           </div>
 
@@ -590,8 +594,8 @@ export function ConnectorsAndNutritionPanel({
                 {authUser
                   ? `${authUser.ownerKey} · ${totalEncryptedVarsAcrossAll} vars`
                   : lang === 'id'
-                    ? 'Tamu (Butuh Login Auth0)'
-                    : 'Guest (Auth0 Login Required)'}
+                    ? 'Tamu (Butuh Masuk Akun VZ)'
+                    : 'Guest (VZ Account Required)'}
               </span>
             </div>
           </div>
@@ -617,13 +621,13 @@ export function ConnectorsAndNutritionPanel({
             <div className="space-y-1">
               <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
                 {lang === 'id'
-                  ? 'Masuk Akun vz.gay (Auth0) untuk Mengelola Brankas Variabel Terenkripsi Anda'
-                  : 'Sign In with vz.gay (Auth0) to Manage Your Personal Encrypted Variables Vault'}
+                  ? 'Masuk Akun VZ untuk Mengelola Brankas Konektor Pribadi Anda'
+                  : 'Sign In with VZ Account to Manage Your Private Connectors Vault'}
               </h3>
               <p className="text-xs text-slate-600 dark:text-slate-400 max-w-2xl">
                 {lang === 'id'
-                  ? 'Karena brankas ini mendukung multi-pengguna (multi-users) dengan isolasi kunci kriptografi AES-256-GCM per akun, silakan masuk terlebih dahulu agar variabel Anda tersimpan aman dan terikat ke akun Anda.'
-                  : 'Because this vault supports multi-user isolation with per-account AES-256-GCM cryptographic keys, please sign in first so your variables are encrypted and bound to your account.'}
+                  ? 'Brankas ini menjaga kunci koleksi budaya tetap terpisah dan aman untuk setiap pengguna. Masuk dengan Akun VZ terlebih dahulu agar pengaturan Anda tersimpan ke akun Anda.'
+                  : 'This vault keeps archive keys isolated and protected per user. Sign in with your VZ Account first so your settings are saved securely to your account.'}
               </p>
             </div>
             <button
@@ -632,7 +636,7 @@ export function ConnectorsAndNutritionPanel({
               className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-semibold rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               <LogIn className="w-4 h-4" />
-              <span>{lang === 'id' ? 'Masuk Akun Auth0' : 'Sign In (Auth0)'}</span>
+              <span>{lang === 'id' ? 'Masuk Akun VZ' : 'Sign In (VZ Account)'}</span>
             </button>
           </div>
         ) : (
@@ -888,7 +892,7 @@ export function ConnectorsAndNutritionPanel({
                           )
                         }
                         placeholder={
-                          lang === 'id' ? 'Nilai rahasia (dienkripsi AES-GCM)' : 'Secret value (AES-GCM)'
+                          lang === 'id' ? 'Nilai rahasia (disimpan aman)' : 'Secret value (stored securely)'
                         }
                         aria-label="Custom variable secret value"
                         className="sm:col-span-6 px-2.5 py-1.5 text-xs font-mono rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
@@ -909,8 +913,8 @@ export function ConnectorsAndNutritionPanel({
               <div className="pt-2 flex flex-wrap items-center justify-between gap-3">
                 <p className="text-[11px] text-slate-500 dark:text-slate-400">
                   {lang === 'id'
-                    ? 'Terenkripsi otomatis per pengguna dengan standar kriptografi AES-256-GCM.'
-                    : 'Automatically encrypted per user with AES-256-GCM cryptography.'}
+                    ? 'Disimpan terenkripsi khusus untuk Akun VZ Anda.'
+                    : 'Stored privately and encrypted for your VZ Account.'}
                 </p>
                 <div className="flex flex-wrap items-center gap-2">
                   <button

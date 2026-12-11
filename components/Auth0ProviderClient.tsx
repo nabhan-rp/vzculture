@@ -10,22 +10,32 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { createAuth0Client, type Auth0Client, type User as Auth0SdkUser } from '@auth0/auth0-spa-js';
 import {
   DEFAULT_AUTH0_CLIENT_ID,
   DEFAULT_AUTH0_DOMAIN,
+  DEFAULT_VZ_ISSUER,
   deriveSsoOwnerKey,
   deriveUserInitials,
   getSubdomainSessionOptInKey,
   resolveAuth0RuntimeConfig,
   sanitizeHttpsAvatarUrl,
   sanitizeSsoReturnTo,
-  shouldRestoreSubdomainSession,
   VZ_CLIENT_HEADER_VALUE,
+  VZ_MYACCOUNT_URL,
   type Auth0RuntimeConfig,
   type TokenVerificationMethod,
   type VzAuthUser,
 } from '@/lib/auth0Config';
+import {
+  buildVzAuthorizeUrl,
+  buildVzLogoutUrl,
+  constantTimeEqualString,
+  DEFAULT_VZ_OIDC_SCOPES,
+  derivePkceChallengeS256,
+  generateRandomBase64Url,
+  parseVzJwt,
+  type PkceSessionTransaction,
+} from '@/lib/vzAccountsOidc';
 import type { PortalService } from '@/lib/types';
 
 export interface ServerSessionVerificationState {
@@ -53,34 +63,60 @@ interface Auth0BridgeValue {
 
 const Auth0BridgeContext = createContext<Auth0BridgeValue | null>(null);
 
-function mapSdkUser(raw: Auth0SdkUser | undefined, portal: PortalService): VzAuthUser | null {
-  if (!raw?.sub) return null;
+const PKCE_TX_STORAGE_KEY = 'vz_culture_oidc_pkce_tx_v1';
+const PKCE_TX_MAX_AGE_MS = 10 * 60 * 1000;
+
+interface RawOidcProfile {
+  sub?: unknown;
+  legacy_auth0_sub?: unknown;
+  legacy_sub?: unknown;
+  name?: unknown;
+  nickname?: unknown;
+  preferred_username?: unknown;
+  email?: unknown;
+  email_verified?: unknown;
+  vz_mail?: unknown;
+  vz_mail_activated?: unknown;
+  picture?: unknown;
+}
+
+function mapOidcProfileToUser(raw: RawOidcProfile | null | undefined, portal: PortalService): VzAuthUser | null {
+  if (!raw || typeof raw.sub !== 'string' || !raw.sub.trim()) return null;
+  const sub = raw.sub.trim();
+  const legacyAuth0Sub =
+    typeof raw.legacy_auth0_sub === 'string' && raw.legacy_auth0_sub.trim()
+      ? raw.legacy_auth0_sub.trim()
+      : typeof raw.legacy_sub === 'string' && raw.legacy_sub.trim()
+        ? raw.legacy_sub.trim()
+        : undefined;
   const email = typeof raw.email === 'string' ? raw.email.trim().toLowerCase() : undefined;
+  const vzMail = typeof raw.vz_mail === 'string' ? raw.vz_mail.trim().toLowerCase() : undefined;
+  const preferredUsername =
+    typeof raw.preferred_username === 'string' && raw.preferred_username.trim()
+      ? raw.preferred_username.trim()
+      : undefined;
   const displayName =
     (typeof raw.name === 'string' && raw.name.trim()) ||
+    preferredUsername ||
     (typeof raw.nickname === 'string' && raw.nickname.trim()) ||
     email ||
-    'Pengguna vz.gay';
+    vzMail ||
+    'Anggota Akun VZ';
 
   return {
-    sub: raw.sub,
+    sub,
+    legacyAuth0Sub,
     name: displayName,
-    nickname: typeof raw.nickname === 'string' ? raw.nickname : undefined,
+    nickname: typeof raw.nickname === 'string' ? raw.nickname : preferredUsername,
+    preferredUsername,
     email,
+    vzMail,
+    vzMailActivated: typeof raw.vz_mail_activated === 'boolean' ? raw.vz_mail_activated : undefined,
     email_verified: Boolean(raw.email_verified),
     picture: sanitizeHttpsAvatarUrl(raw.picture),
     avatarInitials: deriveUserInitials(displayName),
-    ownerKey: deriveSsoOwnerKey(raw.sub, portal),
+    ownerKey: deriveSsoOwnerKey(sub, portal),
   };
-}
-
-function readSubdomainOptIn(portal: PortalService): string | null {
-  if (typeof window === 'undefined') return null;
-  try {
-    return window.localStorage.getItem(getSubdomainSessionOptInKey(portal));
-  } catch {
-    return null;
-  }
 }
 
 function writeSubdomainOptIn(portal: PortalService, active: boolean): void {
@@ -97,16 +133,70 @@ function writeSubdomainOptIn(portal: PortalService, active: boolean): void {
   }
 }
 
+function savePkceTransaction(tx: PkceSessionTransaction): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.sessionStorage.setItem(PKCE_TX_STORAGE_KEY, JSON.stringify(tx));
+  } catch {
+    // ignore storage restrictions
+  }
+}
+
+function consumePkceTransaction(): PkceSessionTransaction | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.sessionStorage.getItem(PKCE_TX_STORAGE_KEY);
+    window.sessionStorage.removeItem(PKCE_TX_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<PkceSessionTransaction>;
+    if (
+      typeof parsed.state !== 'string' ||
+      typeof parsed.nonce !== 'string' ||
+      typeof parsed.codeVerifier !== 'string' ||
+      typeof parsed.redirectUri !== 'string' ||
+      typeof parsed.createdAt !== 'number'
+    ) {
+      return null;
+    }
+    if (Date.now() - parsed.createdAt > PKCE_TX_MAX_AGE_MS) {
+      return null;
+    }
+    return {
+      state: parsed.state,
+      nonce: parsed.nonce,
+      codeVerifier: parsed.codeVerifier,
+      redirectUri: parsed.redirectUri,
+      returnTo: typeof parsed.returnTo === 'string' ? parsed.returnTo : '/',
+      createdAt: parsed.createdAt,
+    };
+  } catch {
+    return null;
+  }
+}
+
 function getInitialConfig(portal: PortalService): Auth0RuntimeConfig {
-  const serviceDomain = portal === 'health' ? 'health.vz.gay' : 'fit.vz.gay';
+  const serviceDomain =
+    portal === 'culture'
+      ? 'culture.vz.gay'
+      : portal === 'health'
+        ? 'health.vz.gay'
+        : 'fit.vz.gay';
   return {
     portal,
     serviceDomain,
-    appName: portal === 'health' ? 'VZ Health' : 'VZ Fit',
-    domain: (process.env.NEXT_PUBLIC_AUTH0_DOMAIN || DEFAULT_AUTH0_DOMAIN).trim(),
-    clientId: (process.env.NEXT_PUBLIC_AUTH0_CLIENT_ID || DEFAULT_AUTH0_CLIENT_ID).trim(),
-    audience: (process.env.NEXT_PUBLIC_AUTH0_AUDIENCE || '').trim(),
-    redirectUri: `https://${serviceDomain}`,
+    appName:
+      portal === 'culture' ? 'VZ Culture' : portal === 'health' ? 'VZ Health' : 'VZ Fit',
+    issuer: (process.env.NEXT_PUBLIC_VZ_OIDC_ISSUER || DEFAULT_VZ_ISSUER).trim(),
+    domain: DEFAULT_AUTH0_DOMAIN,
+    clientId: (
+      process.env.NEXT_PUBLIC_VZ_OIDC_CLIENT_ID ||
+      process.env.NEXT_PUBLIC_AUTH0_CLIENT_ID ||
+      DEFAULT_AUTH0_CLIENT_ID
+    ).trim(),
+    audience: (process.env.NEXT_PUBLIC_VZ_OIDC_AUDIENCE || '').trim(),
+    myAccountUrl: (process.env.NEXT_PUBLIC_VZ_MYACCOUNT_URL || VZ_MYACCOUNT_URL).trim(),
+    scope: DEFAULT_VZ_OIDC_SCOPES,
+    redirectUri: `https://${serviceDomain}/auth/callback`,
     logoutReturnTo: `https://${serviceDomain}`,
     isPreviewHost: false,
   };
@@ -133,26 +223,12 @@ export function Auth0VzProvider({ portal, children }: Auth0VzProviderProps) {
   const [sessionSecurity, setSessionSecurity] =
     useState<ServerSessionVerificationState>(INITIAL_SECURITY_STATE);
 
-  const clientRef = useRef<Auth0Client | null>(null);
-  // Access tokens remain strictly in volatile JS memory (never written to localStorage/URLs)
-  const memoryTokenRef = useRef<{ token: string; expiresAt: number } | null>(null);
-
-  const getOrCreateClient = useCallback(async (runtimeCfg: Auth0RuntimeConfig) => {
-    if (clientRef.current) return clientRef.current;
-    const client = await createAuth0Client({
-      domain: runtimeCfg.domain,
-      clientId: runtimeCfg.clientId,
-      cacheLocation: 'memory',
-      useRefreshTokens: false,
-      authorizationParams: {
-        redirect_uri: runtimeCfg.redirectUri,
-        scope: 'openid profile email',
-        ...(runtimeCfg.audience ? { audience: runtimeCfg.audience } : {}),
-      },
-    });
-    clientRef.current = client;
-    return client;
-  }, []);
+  // Tokens remain strictly in volatile React memory (never written to localStorage/sessionStorage)
+  const memoryTokenRef = useRef<{
+    accessToken: string;
+    idToken?: string;
+    expiresAt: number;
+  } | null>(null);
 
   const verifyTokenAgainstServer = useCallback(async (token: string): Promise<boolean> => {
     try {
@@ -176,7 +252,7 @@ export function Auth0VzProvider({ portal, children }: Auth0VzProviderProps) {
       if (data.authenticated) {
         setSessionSecurity({
           verified: true,
-          verificationMethod: data.verificationMethod ?? 'auth0_userinfo',
+          verificationMethod: data.verificationMethod ?? 'jwks_es256',
           checkedAt: Date.now(),
           expiresAt: typeof data.expiresAt === 'number' ? data.expiresAt : null,
         });
@@ -217,19 +293,29 @@ export function Auth0VzProvider({ portal, children }: Auth0VzProviderProps) {
 
     const params = new URLSearchParams(window.location.search);
     const hasCallbackError = params.has('error');
-    const hasCallbackCode = params.has('code') && params.has('state');
+    const code = params.get('code');
+    const returnedState = params.get('state');
+    const hasCallbackCode = Boolean(code && returnedState);
 
     if (hasCallbackError) {
+      consumePkceTransaction();
       const errCode = params.get('error') || 'auth_error';
       const errDesc = params.get('error_description') || '';
-      const cleanUrl = sanitizeSsoReturnTo(
-        `${window.location.pathname}${window.location.search}`,
-        window.location.origin
-      );
-      window.history.replaceState({}, document.title, cleanUrl);
+      const cleanPath =
+        window.location.pathname === '/auth/callback'
+          ? '/'
+          : sanitizeSsoReturnTo(
+              `${window.location.pathname}${window.location.search}`,
+              window.location.origin
+            );
+      window.history.replaceState({}, document.title, cleanPath);
       queueMicrotask(() => {
         if (!active) return;
-        setAuthError(errDesc ? `${errCode}: ${errDesc}` : errCode);
+        setAuthError(
+          errDesc
+            ? `Proses masuk dibatalkan (${errCode}): ${errDesc}`
+            : `Proses masuk tidak dapat diselesaikan (${errCode}).`
+        );
         setUser(null);
         setSessionSecurity(INITIAL_SECURITY_STATE);
         setIsLoading(false);
@@ -239,32 +325,16 @@ export function Auth0VzProvider({ portal, children }: Auth0VzProviderProps) {
       };
     }
 
-    const optInFlag = readSubdomainOptIn(portal);
-    const shouldRestore = shouldRestoreSubdomainSession({
-      hasOAuthCallbackParams: hasCallbackCode,
-      subdomainOptInFlag: optInFlag,
-    });
-
-    // Strict 2-subdomain isolation: if this subdomain has never explicitly opted in
-    // and is not returning from an Auth0 callback, stay signed out without silent SSO!
-    if (!shouldRestore) {
-      memoryTokenRef.current = null;
-      queueMicrotask(() => {
-        if (!active) return;
-        setUser(null);
-        setSessionSecurity(INITIAL_SECURITY_STATE);
-        setIsLoading(false);
-      });
+    if (!hasCallbackCode) {
       return () => {
         active = false;
       };
     }
 
-    // 6-second timeout guard matching VZ RTC so preview origins never hang
     const timeoutId = window.setTimeout(() => {
       if (!active) return;
       setIsLoading(false);
-    }, 6000);
+    }, 8000);
 
     queueMicrotask(() => {
       if (active) setIsLoading(true);
@@ -272,72 +342,110 @@ export function Auth0VzProvider({ portal, children }: Auth0VzProviderProps) {
 
     (async () => {
       try {
-        const client = await getOrCreateClient(runtimeCfg);
+        const tx = consumePkceTransaction();
+        if (!tx || !returnedState || !constantTimeEqualString(tx.state, returnedState)) {
+          throw new Error('Sesi masuk tidak valid atau sudah kedaluwarsa. Silakan coba masuk lagi.');
+        }
 
-        if (hasCallbackCode) {
-          const callbackResult = await client.handleRedirectCallback();
-          const safeReturnTo = sanitizeSsoReturnTo(
-            callbackResult?.appState?.returnTo ?? `${window.location.pathname}${window.location.search}`,
-            window.location.origin
-          );
-          window.history.replaceState({}, document.title, safeReturnTo);
-          writeSubdomainOptIn(portal, true);
-        } else {
-          // Only restore session for THIS subdomain if already explicitly opted in
-          try {
-            await client.checkSession();
-          } catch {
-            // Session expired or third-party cookies blocked — keep clean signed-out state
-            writeSubdomainOptIn(portal, false);
+        const tokenEndpoint = new URL('/oauth/token', runtimeCfg.issuer).toString();
+        const formBody = new URLSearchParams({
+          grant_type: 'authorization_code',
+          code: code!,
+          client_id: runtimeCfg.clientId,
+          redirect_uri: tx.redirectUri,
+          code_verifier: tx.codeVerifier,
+        });
+
+        const tokenRes = await fetch(tokenEndpoint, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/x-www-form-urlencoded',
+            Accept: 'application/json',
+          },
+          body: formBody.toString(),
+        });
+
+        if (!tokenRes.ok) {
+          throw new Error('Gagal menukar kode masuk dengan Akun VZ. Silakan ulangi kembali.');
+        }
+
+        const tokenJson = (await tokenRes.json()) as {
+          access_token?: string;
+          id_token?: string;
+          expires_in?: number;
+        };
+
+        if (!tokenJson.access_token) {
+          throw new Error('Respons masuk dari Akun VZ tidak lengkap.');
+        }
+
+        const expiresInSec =
+          typeof tokenJson.expires_in === 'number' && tokenJson.expires_in > 0
+            ? tokenJson.expires_in
+            : 3600;
+
+        let profile: RawOidcProfile | null = null;
+        if (tokenJson.id_token) {
+          const parsedId = parseVzJwt(tokenJson.id_token);
+          if (parsedId) {
+            if (parsedId.payload.nonce && !constantTimeEqualString(parsedId.payload.nonce, tx.nonce)) {
+              throw new Error('Validasi sesi masuk tidak cocok. Silakan coba masuk lagi.');
+            }
+            profile = parsedId.payload as RawOidcProfile;
           }
         }
 
-        const authed = await client.isAuthenticated();
-        if (!active) return;
-        if (authed) {
-          const rawUser = await client.getUser();
-          const mapped = mapSdkUser(rawUser, portal);
-          if (active) {
-            setUser(mapped);
-            if (!mapped) {
-              writeSubdomainOptIn(portal, false);
-              setSessionSecurity(INITIAL_SECURITY_STATE);
-            } else {
-              try {
-                const token = await client.getTokenSilently({
-                  authorizationParams: {
-                    scope: 'openid profile email',
-                    ...(runtimeCfg.audience ? { audience: runtimeCfg.audience } : {}),
-                  },
-                });
-                if (token && active) {
-                  memoryTokenRef.current = {
-                    token,
-                    expiresAt: Date.now() + 2 * 60 * 1000,
-                  };
-                  await verifyTokenAgainstServer(token);
-                }
-              } catch {
-                // Silent token check optional
-              }
-            }
+        // Enrich profile from /oauth/userinfo when available
+        try {
+          const userInfoRes = await fetch(new URL('/oauth/userinfo', runtimeCfg.issuer).toString(), {
+            method: 'GET',
+            headers: {
+              Authorization: `Bearer ${tokenJson.access_token}`,
+              Accept: 'application/json',
+            },
+            cache: 'no-store',
+          });
+          if (userInfoRes.ok) {
+            const uiData = (await userInfoRes.json()) as RawOidcProfile;
+            profile = { ...(profile ?? {}), ...uiData };
           }
-        } else {
-          memoryTokenRef.current = null;
-          setUser(null);
-          setSessionSecurity(INITIAL_SECURITY_STATE);
-          writeSubdomainOptIn(portal, false);
+        } catch {
+          // Keep verified ID token claims if userinfo call fails
+        }
+
+        const mapped = mapOidcProfileToUser(profile, portal);
+        if (!mapped) {
+          throw new Error('Profil Akun VZ tidak ditemukan.');
+        }
+
+        memoryTokenRef.current = {
+          accessToken: tokenJson.access_token,
+          idToken: tokenJson.id_token,
+          expiresAt: Date.now() + Math.min(expiresInSec, 3600) * 1000,
+        };
+        writeSubdomainOptIn(portal, true);
+
+        const safeReturnTo = sanitizeSsoReturnTo(tx.returnTo, window.location.origin);
+        window.history.replaceState({}, document.title, safeReturnTo);
+
+        if (active) {
+          setUser(mapped);
+          await verifyTokenAgainstServer(tokenJson.access_token);
         }
       } catch (err) {
         if (!active) return;
         memoryTokenRef.current = null;
+        writeSubdomainOptIn(portal, false);
         setUser(null);
         setSessionSecurity(INITIAL_SECURITY_STATE);
-        if (hasCallbackCode) {
-          setAuthError(
-            err instanceof Error ? err.message : 'Gagal menyelesaikan proses login Auth0.'
-          );
-        }
+        const cleanFallback =
+          window.location.pathname === '/auth/callback' ? '/' : window.location.pathname;
+        window.history.replaceState({}, document.title, cleanFallback);
+        setAuthError(
+          err instanceof Error
+            ? err.message
+            : 'Gagal menyelesaikan proses masuk Akun VZ.'
+        );
       } finally {
         window.clearTimeout(timeoutId);
         if (active) setIsLoading(false);
@@ -348,7 +456,7 @@ export function Auth0VzProvider({ portal, children }: Auth0VzProviderProps) {
       active = false;
       window.clearTimeout(timeoutId);
     };
-  }, [portal, getOrCreateClient, verifyTokenAgainstServer]);
+  }, [portal, verifyTokenAgainstServer]);
 
   const startAuthFlow = useCallback(
     async (mode: 'login' | 'signup') => {
@@ -356,66 +464,49 @@ export function Auth0VzProvider({ portal, children }: Auth0VzProviderProps) {
       setAuthError(null);
       setIsLoading(true);
 
-      const safeReturnTo = sanitizeSsoReturnTo(
-        `${window.location.pathname}${window.location.search}`,
-        window.location.origin
-      );
-      const authorizationParams = {
-        redirect_uri: config.redirectUri,
-        scope: 'openid profile email',
-        ...(mode === 'signup' ? { screen_hint: 'signup' as const } : {}),
-        ...(config.audience ? { audience: config.audience } : {}),
-      };
-
       try {
-        const client = await getOrCreateClient(config);
+        const safeReturnTo = sanitizeSsoReturnTo(
+          `${window.location.pathname}${window.location.search}`,
+          window.location.origin
+        );
+        const codeVerifier = generateRandomBase64Url(48);
+        const codeChallenge = await derivePkceChallengeS256(codeVerifier);
+        const state = generateRandomBase64Url(24);
+        const nonce = generateRandomBase64Url(24);
+
+        savePkceTransaction({
+          state,
+          nonce,
+          codeVerifier,
+          redirectUri: config.redirectUri,
+          returnTo: safeReturnTo,
+          createdAt: Date.now(),
+        });
         writeSubdomainOptIn(portal, true);
 
-        if (isIframePreview) {
-          await client.loginWithPopup({ authorizationParams });
-          const authed = await client.isAuthenticated();
-          if (authed) {
-            const rawUser = await client.getUser();
-            const mapped = mapSdkUser(rawUser, portal);
-            setUser(mapped);
-            try {
-              const token = await client.getTokenSilently({
-                authorizationParams: {
-                  scope: 'openid profile email',
-                  ...(config.audience ? { audience: config.audience } : {}),
-                },
-              });
-              if (token) {
-                memoryTokenRef.current = {
-                  token,
-                  expiresAt: Date.now() + 2 * 60 * 1000,
-                };
-                await verifyTokenAgainstServer(token);
-              }
-            } catch {
-              // ignore silent token failure
-            }
-          } else {
-            writeSubdomainOptIn(portal, false);
-            setUser(null);
-            setSessionSecurity(INITIAL_SECURITY_STATE);
-          }
-          setIsLoading(false);
-          return;
-        }
-
-        await client.loginWithRedirect({
-          appState: { returnTo: safeReturnTo },
-          authorizationParams,
+        const authorizeUrl = buildVzAuthorizeUrl({
+          issuer: config.issuer,
+          clientId: config.clientId,
+          redirectUri: config.redirectUri,
+          codeChallenge,
+          state,
+          nonce,
+          scope: config.scope,
+          mode,
         });
+
+        window.location.assign(authorizeUrl);
       } catch (err) {
         writeSubdomainOptIn(portal, false);
         setIsLoading(false);
-        const msg = err instanceof Error ? err.message : 'Gagal membuka halaman login Auth0.';
-        setAuthError(msg);
+        setAuthError(
+          err instanceof Error
+            ? err.message
+            : 'Tidak dapat membuka halaman masuk Akun VZ saat ini.'
+        );
       }
     },
-    [config, getOrCreateClient, isIframePreview, portal, verifyTokenAgainstServer]
+    [config, portal]
   );
 
   const login = useCallback(() => startAuthFlow('login'), [startAuthFlow]);
@@ -423,7 +514,8 @@ export function Auth0VzProvider({ portal, children }: Auth0VzProviderProps) {
 
   const logout = useCallback(
     async (options?: { localSubdomainOnly?: boolean }) => {
-      const existingToken = memoryTokenRef.current?.token ?? null;
+      const existingToken = memoryTokenRef.current?.accessToken ?? null;
+      const existingIdToken = memoryTokenRef.current?.idToken ?? null;
       memoryTokenRef.current = null;
       writeSubdomainOptIn(portal, false);
       setUser(null);
@@ -432,7 +524,6 @@ export function Auth0VzProvider({ portal, children }: Auth0VzProviderProps) {
 
       if (typeof window === 'undefined') return;
 
-      // Purge server-side SHA-256 token verification cache immediately
       if (existingToken) {
         try {
           await fetch('/api/auth/session', {
@@ -447,55 +538,29 @@ export function Auth0VzProvider({ portal, children }: Auth0VzProviderProps) {
         }
       }
 
-      if (options?.localSubdomainOnly) {
+      if (options?.localSubdomainOnly || isIframePreview) {
         return;
       }
 
-      try {
-        const client = await getOrCreateClient(config);
-        if (isIframePreview) {
-          await client.logout({ openUrl: false });
-          return;
-        }
-        await client.logout({
-          logoutParams: {
-            returnTo: config.logoutReturnTo,
-          },
-        });
-      } catch {
-        // Local subdomain state already cleared
-      }
+      const logoutUrl = buildVzLogoutUrl({
+        issuer: config.issuer,
+        clientId: config.clientId,
+        postLogoutRedirectUri: config.logoutReturnTo,
+        idTokenHint: existingIdToken,
+      });
+      window.location.assign(logoutUrl);
     },
-    [config, getOrCreateClient, isIframePreview, portal]
+    [config, isIframePreview, portal]
   );
 
   const getAccessToken = useCallback(async (): Promise<string | null> => {
     if (!user) return null;
     const cached = memoryTokenRef.current;
-    if (cached && cached.expiresAt > Date.now()) {
-      return cached.token;
+    if (cached && cached.expiresAt > Date.now() + 15_000) {
+      return cached.accessToken;
     }
-    try {
-      const client = await getOrCreateClient(config);
-      const token = await client.getTokenSilently({
-        authorizationParams: {
-          scope: 'openid profile email',
-          ...(config.audience ? { audience: config.audience } : {}),
-        },
-      });
-      if (token) {
-        memoryTokenRef.current = {
-          token,
-          expiresAt: Date.now() + 2 * 60 * 1000,
-        };
-        return token;
-      }
-      return null;
-    } catch {
-      memoryTokenRef.current = null;
-      return null;
-    }
-  }, [config, getOrCreateClient, user]);
+    return null;
+  }, [user]);
 
   const verifyServerSession = useCallback(async (): Promise<boolean> => {
     const token = await getAccessToken();
@@ -561,3 +626,6 @@ export function useAuth0Vz(): Auth0BridgeValue {
   }
   return ctx;
 }
+
+export const VzAccountProvider = Auth0VzProvider;
+export const useVzAccount = useAuth0Vz;

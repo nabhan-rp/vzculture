@@ -3,8 +3,9 @@ import {
   checkApiRateLimit,
   deriveSsoOwnerKey,
   validateApiRequestSecurity,
-  verifyAuth0BearerToken,
+  verifyVzBearerToken,
   VZ_CLIENT_HEADER_NAME,
+  type VerifiedAuth0Session,
 } from '@/lib/auth0Config';
 import {
   executeRealWorkerConnectorSync,
@@ -22,17 +23,42 @@ function extractClientIp(req: NextRequest): string {
   );
 }
 
+async function resolveDualIdentitySyncActorKey(verified: VerifiedAuth0Session): Promise<string> {
+  const primaryKey = deriveSsoOwnerKey(verified.sub, 'culture');
+  const primarySummaries = await listUserConnectorVaultSummary(primaryKey);
+  if (primarySummaries.some((c) => c.configuredVars.length > 0)) {
+    return primaryKey;
+  }
+
+  const fallbackKeys: string[] = [deriveSsoOwnerKey(verified.sub, 'fit')];
+  if (verified.legacyAuth0Sub) {
+    fallbackKeys.push(
+      deriveSsoOwnerKey(verified.legacyAuth0Sub, 'culture'),
+      deriveSsoOwnerKey(verified.legacyAuth0Sub, 'fit')
+    );
+  }
+
+  for (const candidateKey of fallbackKeys) {
+    const summaries = await listUserConnectorVaultSummary(candidateKey);
+    if (summaries.some((c) => c.configuredVars.length > 0)) {
+      return candidateKey;
+    }
+  }
+
+  return primaryKey;
+}
+
 /**
  * POST /api/connectors/sync
- * Decrypts the authenticated user's stored connector variables inside the Cloudflare Worker runtime
- * and performs a real outbound API sync (Strava v3, Google Fit v1, Fitbit v1, Garmin, Apple Health XML/GPX, VZ Green).
+ * Decrypts the authenticated user's stored connector variables on the server
+ * and runs an authenticated archive synchronization using Akun VZ dual-identity lookup.
  */
 export async function POST(req: NextRequest) {
   const clientIp = extractClientIp(req);
   const rate = checkApiRateLimit(`vault_sync:${clientIp}`, 25, 60_000);
   if (!rate.allowed) {
     return NextResponse.json(
-      { error: 'Too many sync requests. Please wait a moment.' },
+      { error: 'Terlalu banyak permintaan sinkronisasi. Mohon tunggu sebentar.' },
       { status: 429, headers: { 'Cache-Control': 'no-store' } }
     );
   }
@@ -51,10 +77,10 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const verified = await verifyAuth0BearerToken(req.headers.get('authorization'));
+  const verified = await verifyVzBearerToken(req.headers.get('authorization'));
   if (!verified) {
     return NextResponse.json(
-      { error: 'Unauthorized. Please sign in to synchronize connectors.' },
+      { error: 'Silakan masuk dengan Akun VZ untuk menyinkronkan konektor.' },
       { status: 401, headers: { 'Cache-Control': 'no-store' } }
     );
   }
@@ -84,7 +110,7 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const actorKey = deriveSsoOwnerKey(verified.sub, 'fit');
+  const actorKey = await resolveDualIdentitySyncActorKey(verified);
   const weightKg =
     typeof body.userWeightKg === 'number' && body.userWeightKg >= 25 && body.userWeightKg <= 300
       ? body.userWeightKg

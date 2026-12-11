@@ -40,9 +40,9 @@ export function ChangelogPageClient() {
   }> = [
     { key: 'all', labelId: 'Semua Perubahan', labelEn: 'All Changes' },
     { key: 'feature', labelId: 'Fitur & UI Budaya', labelEn: 'Cultural Features & UI' },
-    { key: 'security', labelId: 'Keamanan SSO & JWKS', labelEn: 'SSO & JWKS Security' },
-    { key: 'seo_ai', labelId: 'SEO, OG & AI Crawler', labelEn: 'SEO, OG & AI Crawler' },
-    { key: 'edge_d1', labelId: 'Cloudflare Edge & D1', labelEn: 'Cloudflare Edge & D1' },
+    { key: 'security', labelId: 'Keamanan & Akun', labelEn: 'Account & Security' },
+    { key: 'seo_ai', labelId: 'Pencarian & Pratinjau', labelEn: 'Search & Previews' },
+    { key: 'edge_d1', labelId: 'Performa & Sinkronisasi', labelEn: 'Performance & Sync' },
   ];
 
   const getCategoryMeta = (cat: ChangelogCategory) => {
@@ -111,8 +111,8 @@ export function ChangelogPageClient() {
           </h1>
           <p className="text-sm text-stone-600 dark:text-stone-300 max-w-3xl leading-relaxed">
             {lang === 'id'
-              ? 'Dokumentasi kronologis pengembangan VZ Culture (culture.vz.gay) — Portal Edukasi Budaya Global, penguatan keamanan SSO Auth0 JWKS, brankas konektor museum terenkripsi AES-256-GCM, serta indeks SEO & AI crawler.'
-              : 'Chronological release log covering VZ Culture (culture.vz.gay) — International Culture Education Portal, Auth0 JWKS SSO security hardening, AES-256-GCM encrypted museum archive connectors, and SEO & AI crawler indexing.'}
+              ? 'Dokumentasi kronologis pembaruan VZ Culture (culture.vz.gay) — Portal Edukasi Budaya Global, integrasi Akun VZ (accounts.vz.gay), brankas konektor museum, serta kualitas pencarian dan aksesibilitas.'
+              : 'Chronological release log covering VZ Culture (culture.vz.gay) — International Culture Education Portal, VZ Account (accounts.vz.gay) integration, museum archive connectors, and search & accessibility quality.'}
           </p>
         </div>
 
@@ -150,8 +150,8 @@ export function ChangelogPageClient() {
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder={
                 lang === 'id'
-                  ? 'Cari versi, Aksara, JWKS, OpenGraph, D1...'
-                  : 'Search version, Script, JWKS, OG, D1...'
+                  ? 'Cari versi, Atlas, Aksara, Akun VZ, Forum...'
+                  : 'Search version, Atlas, Script, VZ Account, Forum...'
               }
               aria-label={lang === 'id' ? 'Cari catatan rilis' : 'Search release notes'}
               className="w-full pl-9 pr-3 py-1.5 text-xs rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-950 text-stone-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-amber-700/40"

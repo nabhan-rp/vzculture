@@ -299,8 +299,8 @@ export function RecoveryTimelinePanel({
             </p>
             <p className="text-xs text-slate-500 dark:text-slate-400">
               {lang === 'id'
-                ? 'Anda tetap dapat memilih tampil sebagai Anonim setelah masuk melalui akun vz.gay (Auth0) di health.vz.gay.'
-                : 'You can still choose to post anonymously after signing in with your vz.gay Auth0 account on health.vz.gay.'}
+                ? 'Anda tetap dapat memilih tampil sebagai Anonim setelah masuk melalui Akun VZ.'
+                : 'You can still choose to post anonymously after signing in with your VZ Account.'}
             </p>
           </div>
           <button

@@ -1,7 +1,23 @@
 import type { PortalService } from './types';
+import { getRuntimeCloudflareEnv } from './d1Router';
+import {
+  DEFAULT_VZ_MYACCOUNT_URL,
+  DEFAULT_VZ_OIDC_CLIENT_ID,
+  DEFAULT_VZ_OIDC_DOMAIN,
+  DEFAULT_VZ_OIDC_ISSUER,
+  DEFAULT_VZ_OIDC_SCOPES,
+  normalizeIssuerUrl,
+  parseVzJwt,
+  verifyVzJwtWithJwks,
+  verifyVzTokenViaUserInfo,
+  type ServiceBindingFetcher,
+  type VzTokenVerificationMethod,
+} from './vzAccountsOidc';
 
-export const DEFAULT_AUTH0_DOMAIN = 'accounts.vz.gay';
-export const DEFAULT_AUTH0_CLIENT_ID = 'PqjsixbM2v5m1x9BWakveyXx8GuXj0Im';
+export const DEFAULT_AUTH0_DOMAIN = DEFAULT_VZ_OIDC_DOMAIN;
+export const DEFAULT_AUTH0_CLIENT_ID = DEFAULT_VZ_OIDC_CLIENT_ID;
+export const DEFAULT_VZ_ISSUER = DEFAULT_VZ_OIDC_ISSUER;
+export const VZ_MYACCOUNT_URL = DEFAULT_VZ_MYACCOUNT_URL;
 export const VZ_CLIENT_HEADER_NAME = 'x-requested-with';
 export const VZ_CLIENT_HEADER_VALUE = 'VZ-Web-Client';
 
@@ -9,9 +25,12 @@ export interface Auth0RuntimeConfig {
   portal: PortalService;
   serviceDomain: string;
   appName: string;
+  issuer: string;
   domain: string;
   clientId: string;
   audience: string;
+  myAccountUrl: string;
+  scope: string;
   redirectUri: string;
   logoutReturnTo: string;
   isPreviewHost: boolean;
@@ -19,21 +38,30 @@ export interface Auth0RuntimeConfig {
 
 export interface VzAuthUser {
   sub: string;
+  legacyAuth0Sub?: string;
   name: string;
   nickname?: string;
+  preferredUsername?: string;
   email?: string;
+  vzMail?: string;
+  vzMailActivated?: boolean;
   email_verified?: boolean;
   picture?: string;
   avatarInitials: string;
   ownerKey: string;
 }
 
-export type TokenVerificationMethod = 'jwks_rs256' | 'auth0_userinfo';
+export type TokenVerificationMethod = VzTokenVerificationMethod | 'auth0_userinfo';
 
 export interface VerifiedAuth0Session {
   sub: string;
+  legacyAuth0Sub?: string;
   email?: string;
+  vzMail?: string;
+  vzMailActivated?: boolean;
+  preferredUsername?: string;
   name?: string;
+  picture?: string;
   verificationMethod: TokenVerificationMethod;
   issuedAt?: number;
   expiresAt: number;
@@ -79,7 +107,7 @@ export function isPreviewOrIframeHost(hostname: string, isFramed: boolean): bool
 }
 
 /**
- * Strictly constrains Auth0 post-login returnTo targets to same-origin relative
+ * Strictly constrains post-login returnTo targets to same-origin relative
  * paths and strips OAuth callback query parameters (code, state, error).
  */
 export function sanitizeSsoReturnTo(rawReturnTo: unknown, currentOrigin: string): string {
@@ -122,13 +150,22 @@ export function resolveAuth0RuntimeConfig(
   hostname: string,
   isFramed: boolean
 ): Auth0RuntimeConfig {
-  const domain =
-    (process.env.NEXT_PUBLIC_AUTH0_DOMAIN || DEFAULT_AUTH0_DOMAIN).trim() ||
-    DEFAULT_AUTH0_DOMAIN;
+  const rawIssuer =
+    process.env.NEXT_PUBLIC_VZ_OIDC_ISSUER ||
+    process.env.NEXT_PUBLIC_AUTH0_DOMAIN ||
+    DEFAULT_VZ_OIDC_ISSUER;
+  const issuer = normalizeIssuerUrl(rawIssuer);
+  const domain = new URL(issuer).hostname;
   const clientId =
-    (process.env.NEXT_PUBLIC_AUTH0_CLIENT_ID || DEFAULT_AUTH0_CLIENT_ID).trim() ||
-    DEFAULT_AUTH0_CLIENT_ID;
-  const audience = (process.env.NEXT_PUBLIC_AUTH0_AUDIENCE || '').trim();
+    (
+      process.env.NEXT_PUBLIC_VZ_OIDC_CLIENT_ID ||
+      process.env.NEXT_PUBLIC_AUTH0_CLIENT_ID ||
+      DEFAULT_VZ_OIDC_CLIENT_ID
+    ).trim() || DEFAULT_VZ_OIDC_CLIENT_ID;
+  const audience = (process.env.NEXT_PUBLIC_VZ_OIDC_AUDIENCE || '').trim();
+  const myAccountUrl =
+    (process.env.NEXT_PUBLIC_VZ_MYACCOUNT_URL || DEFAULT_VZ_MYACCOUNT_URL).trim() ||
+    DEFAULT_VZ_MYACCOUNT_URL;
 
   const serviceDomain =
     portal === 'culture'
@@ -138,26 +175,27 @@ export function resolveAuth0RuntimeConfig(
         : 'fit.vz.gay';
   const appName =
     portal === 'culture' ? 'VZ Culture' : portal === 'health' ? 'VZ Health' : 'VZ Fit';
-  const safeOrigin = origin || `https://${serviceDomain}`;
+  const safeOrigin = (origin || `https://${serviceDomain}`).replace(/\/+$/, '');
 
   return {
     portal,
     serviceDomain,
     appName,
+    issuer,
     domain,
     clientId,
     audience,
-    redirectUri: safeOrigin,
+    myAccountUrl,
+    scope: DEFAULT_VZ_OIDC_SCOPES,
+    redirectUri: `${safeOrigin}/auth/callback`,
     logoutReturnTo: safeOrigin,
     isPreviewHost: isPreviewOrIframeHost(hostname, isFramed),
   };
 }
 
 /**
- * Decides whether the current subdomain should attempt to restore a cached Auth0
- * session on mount. Guarantees strict 2-subdomain isolation: logging into
- * fit.vz.gay NEVER auto-logs into health.vz.gay unless the user explicitly
- * opted in on that subdomain or is returning from an active OAuth redirect.
+ * Decides whether the current subdomain should attempt to restore a cached Akun VZ
+ * session on mount. Guarantees strict subdomain isolation across vz.gay services.
  */
 export function shouldRestoreSubdomainSession(params: {
   hasOAuthCallbackParams: boolean;
@@ -203,27 +241,6 @@ export async function hashTokenSha256(token: string): Promise<string> {
     .join('');
 }
 
-function decodeBase64UrlToBytes(input: string): Uint8Array {
-  const base64 = input.replace(/-/g, '+').replace(/_/g, '/');
-  const padded = base64.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), '=');
-  const binary = atob(padded);
-  const bytes = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i++) {
-    bytes[i] = binary.charCodeAt(i);
-  }
-  return bytes;
-}
-
-function decodeBase64UrlToJson<T>(input: string): T | null {
-  try {
-    const bytes = decodeBase64UrlToBytes(input);
-    const text = new TextDecoder().decode(bytes);
-    return JSON.parse(text) as T;
-  } catch {
-    return null;
-  }
-}
-
 export interface ParsedJwtParts {
   header: {
     alg?: string;
@@ -238,6 +255,8 @@ export interface ParsedJwtParts {
     nbf?: number;
     iat?: number;
     email?: string;
+    vz_mail?: string;
+    legacy_auth0_sub?: string;
     name?: string;
   };
   signingInput: string;
@@ -245,145 +264,26 @@ export interface ParsedJwtParts {
 }
 
 export function parseJwtParts(token: string): ParsedJwtParts | null {
-  const segments = token.split('.');
-  if (segments.length !== 3) return null;
-  const [rawHeader, rawPayload, rawSig] = segments;
-  if (!rawHeader || !rawPayload || !rawSig) return null;
-
-  const header = decodeBase64UrlToJson<ParsedJwtParts['header']>(rawHeader);
-  const payload = decodeBase64UrlToJson<ParsedJwtParts['payload']>(rawPayload);
-  if (!header || !payload) return null;
-
-  try {
-    const signatureBytes = decodeBase64UrlToBytes(rawSig);
-    return {
-      header,
-      payload,
-      signingInput: `${rawHeader}.${rawPayload}`,
-      signatureBytes,
-    };
-  } catch {
-    return null;
-  }
+  return parseVzJwt(token);
 }
 
-interface JwkKeyEntry extends JsonWebKey {
-  kid?: string;
-  alg?: string;
-  use?: string;
-}
-
-interface CachedJwks {
-  keys: JwkKeyEntry[];
-  expiresAt: number;
-}
-
-const jwksCacheByDomain = new Map<string, CachedJwks>();
 const serverUserInfoCache = new Map<string, VerifiedAuth0Session>();
 
-async function fetchJwksForDomain(safeDomain: string): Promise<JwkKeyEntry[]> {
-  const now = Date.now();
-  const cached = jwksCacheByDomain.get(safeDomain);
-  if (cached && cached.expiresAt > now) {
-    return cached.keys;
-  }
-
-  const res = await fetch(`https://${safeDomain}/.well-known/jwks.json`, {
-    method: 'GET',
-    headers: { Accept: 'application/json' },
-    cache: 'no-store',
-  });
-  if (!res.ok) return [];
-
-  const data = (await res.json()) as { keys?: unknown };
-  if (!Array.isArray(data.keys)) return [];
-  const keys = data.keys.filter((k): k is JwkKeyEntry => Boolean(k && typeof k === 'object'));
-
-  jwksCacheByDomain.set(safeDomain, {
-    keys,
-    expiresAt: now + 30 * 60 * 1000,
-  });
-  return keys;
-}
-
 /**
- * Verifies a 3-segment RS256 JWT against Auth0's JWKS endpoint using Web Crypto API.
+ * Verifies a 3-segment ES256 or RS256 JWT against Akun VZ JWKS (`/.well-known/jwks.json`)
+ * via Service Binding `VZACCOUNTS` (if bound) or pinned HTTPS issuer.
  */
 export async function verifyJwtWithJwks(
   token: string,
-  safeDomain: string,
-  expectedAudience?: string
+  issuerOrDomain: string,
+  expectedAudience?: string,
+  serviceBinding?: ServiceBindingFetcher | null
 ): Promise<VerifiedAuth0Session | null> {
-  const parsed = parseJwtParts(token);
-  if (!parsed) return null;
-
-  if (parsed.header.alg !== 'RS256' || !parsed.header.kid) {
-    return null;
-  }
-
-  const nowSec = Math.floor(Date.now() / 1000);
-  const { payload } = parsed;
-
-  if (typeof payload.sub !== 'string' || !payload.sub.trim()) return null;
-  if (typeof payload.exp === 'number' && payload.exp <= nowSec - 15) return null;
-  if (typeof payload.nbf === 'number' && payload.nbf > nowSec + 15) return null;
-
-  const expectedIssuer = `https://${safeDomain}/`;
-  if (payload.iss !== expectedIssuer && payload.iss !== `https://${safeDomain}`) {
-    return null;
-  }
-
-  if (expectedAudience && expectedAudience.trim()) {
-    const audList = Array.isArray(payload.aud)
-      ? payload.aud
-      : typeof payload.aud === 'string'
-        ? [payload.aud]
-        : [];
-    if (!audList.includes(expectedAudience.trim())) {
-      return null;
-    }
-  }
-
-  try {
-    const keys = await fetchJwksForDomain(safeDomain);
-    const matchingJwk = keys.find(
-      (k) => k.kid === parsed.header.kid && k.kty === 'RSA' && (!k.use || k.use === 'sig')
-    );
-    if (!matchingJwk) return null;
-
-    const cryptoKey = await crypto.subtle.importKey(
-      'jwk',
-      matchingJwk,
-      { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' },
-      false,
-      ['verify']
-    );
-
-    const dataBytes = new TextEncoder().encode(parsed.signingInput);
-    const isValid = await crypto.subtle.verify(
-      'RSASSA-PKCS1-v1_5',
-      cryptoKey,
-      parsed.signatureBytes as unknown as BufferSource,
-      dataBytes
-    );
-    if (!isValid) return null;
-
-    const expMs =
-      typeof payload.exp === 'number'
-        ? Math.min(payload.exp * 1000, Date.now() + 5 * 60 * 1000)
-        : Date.now() + 5 * 60 * 1000;
-
-    return {
-      sub: payload.sub.trim(),
-      email: typeof payload.email === 'string' ? payload.email.trim() : undefined,
-      name: typeof payload.name === 'string' ? payload.name.trim() : undefined,
-      verificationMethod: 'jwks_rs256',
-      issuedAt: typeof payload.iat === 'number' ? payload.iat * 1000 : undefined,
-      expiresAt: expMs,
-    };
-  } catch {
-    return null;
-  }
+  const issuer = normalizeIssuerUrl(issuerOrDomain);
+  return verifyVzJwtWithJwks(token, issuer, {
+    expectedAudience,
+    serviceBinding,
+  });
 }
 
 export async function purgeServerTokenCache(authorizationHeader: string | null): Promise<boolean> {
@@ -394,14 +294,17 @@ export async function purgeServerTokenCache(authorizationHeader: string | null):
 }
 
 /**
- * Verifies an Auth0 Bearer token on the server:
+ * Verifies an Akun VZ Bearer token on the server:
  * 1. Checks SHA-256 hashed in-memory cache (5-minute max TTL).
- * 2. If the token is a 3-segment RS256 JWT, verifies cryptographic signature against JWKS.
- * 3. If the token is an opaque access token (or needs user profile claims), verifies via /userinfo.
+ * 2. If the token is a 3-segment ES256/RS256 JWT, verifies cryptographic signature
+ *    against `https://accounts.vz.gay/.well-known/jwks.json` (preferring Cloudflare
+ *    Service Binding `env.VZACCOUNTS` when available).
+ * 3. Falls back to `GET https://accounts.vz.gay/oauth/userinfo` (via Service Binding
+ *    `VZACCOUNTS` or pinned HTTPS) for opaque tokens or enriched dual-identity claims.
  */
-export async function verifyAuth0BearerToken(
+export async function verifyVzBearerToken(
   authorizationHeader: string | null,
-  auth0Domain = process.env.NEXT_PUBLIC_AUTH0_DOMAIN || DEFAULT_AUTH0_DOMAIN
+  issuerOverride?: string
 ): Promise<VerifiedAuth0Session | null> {
   const token = extractBearerToken(authorizationHeader);
   if (!token) return null;
@@ -413,56 +316,42 @@ export async function verifyAuth0BearerToken(
     return cached;
   }
 
-  const safeDomain = auth0Domain.replace(/^https?:\/\//i, '').replace(/\/.*$/, '');
-  if (!/^[a-z0-9.-]+$/i.test(safeDomain)) return null;
+  const cfEnv = getRuntimeCloudflareEnv();
+  const serviceBinding: ServiceBindingFetcher | null = cfEnv?.VZACCOUNTS ?? null;
+  const issuer = normalizeIssuerUrl(
+    issuerOverride ||
+      cfEnv?.VZ_ACCOUNTS_ISSUER ||
+      process.env.VZ_ACCOUNTS_ISSUER ||
+      process.env.NEXT_PUBLIC_VZ_OIDC_ISSUER ||
+      DEFAULT_VZ_OIDC_ISSUER
+  );
 
-  // Attempt cryptographic RS256 JWKS verification first when token is a JWT
+  // 1. Cryptographic ES256 / RS256 JWKS verification for JWTs
   if (token.split('.').length === 3) {
-    const jwksVerified = await verifyJwtWithJwks(
-      token,
-      safeDomain,
-      process.env.NEXT_PUBLIC_AUTH0_AUDIENCE
-    );
+    const jwksVerified = await verifyVzJwtWithJwks(token, issuer, {
+      expectedAudience: process.env.NEXT_PUBLIC_VZ_OIDC_AUDIENCE,
+      serviceBinding,
+    });
     if (jwksVerified) {
       serverUserInfoCache.set(tokenHash, jwksVerified);
       return jwksVerified;
     }
   }
 
-  // Fallback to Auth0 /userinfo endpoint for opaque tokens
-  try {
-    const res = await fetch(`https://${safeDomain}/userinfo`, {
-      method: 'GET',
-      headers: {
-        Authorization: `Bearer ${token}`,
-        Accept: 'application/json',
-      },
-      cache: 'no-store',
-    });
-    if (!res.ok) return null;
-
-    const payload = (await res.json()) as {
-      sub?: unknown;
-      email?: unknown;
-      name?: unknown;
-    };
-    if (typeof payload.sub !== 'string' || !payload.sub.trim()) return null;
-
-    const verified: VerifiedAuth0Session = {
-      sub: payload.sub.trim(),
-      email: typeof payload.email === 'string' ? payload.email.trim() : undefined,
-      name: typeof payload.name === 'string' ? payload.name.trim() : undefined,
-      verificationMethod: 'auth0_userinfo',
-      issuedAt: now,
-      expiresAt: now + 5 * 60 * 1000,
-    };
-
-    serverUserInfoCache.set(tokenHash, verified);
-    return verified;
-  } catch {
-    return null;
+  // 2. UserInfo verification via Service Binding `VZACCOUNTS` or pinned HTTPS issuer
+  const userInfoVerified = await verifyVzTokenViaUserInfo(token, issuer, {
+    serviceBinding,
+  });
+  if (userInfoVerified) {
+    serverUserInfoCache.set(tokenHash, userInfoVerified);
+    return userInfoVerified;
   }
+
+  return null;
 }
+
+/** Backwards-compatible alias for existing route imports */
+export const verifyAuth0BearerToken = verifyVzBearerToken;
 
 // Sliding-window per-IP rate limiter for authentication & mutation API endpoints
 interface RateWindow {
@@ -530,6 +419,8 @@ export function validateApiRequestSecurity(params: {
 
       const isAllowedVzOrigin =
         originHost === 'culture.vz.gay' ||
+        originHost === 'myaccount.vz.gay' ||
+        originHost === 'accounts.vz.gay' ||
         originHost === 'fit.vz.gay' ||
         originHost === 'health.vz.gay' ||
         originHost === 'vz.gay' ||
@@ -545,7 +436,6 @@ export function validateApiRequestSecurity(params: {
       return { ok: false, reason: 'Malformed Origin header' };
     }
   } else if (params.method.toUpperCase() !== 'GET' && params.method.toUpperCase() !== 'HEAD') {
-    // Non-GET requests must either provide a valid Origin or the explicit VZ-Web-Client header
     if ((params.requestedWithHeader ?? '').trim() !== VZ_CLIENT_HEADER_VALUE) {
       return { ok: false, reason: 'Missing Origin and X-Requested-With on mutation request' };
     }

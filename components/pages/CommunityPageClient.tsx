@@ -133,8 +133,8 @@ export function CommunityPageClient() {
         }
         description={
           lang === 'id'
-            ? 'Ruang kronologis terbuka untuk berbagi catatan lapangan, ulasan buku sejarah & sastra, serta diskusi pelestarian tradisi daerah. Masuk akun Auth0 vz.gay untuk mengirim diskusi, memberi apresiasi, dan membalas.'
-            : 'Open chronological space for sharing field observations, history & literary book reviews, and living tradition discussions. Sign in with your vz.gay Auth0 account to post, appreciate, and reply.'
+            ? 'Ruang kronologis terbuka untuk berbagi catatan lapangan, ulasan buku sejarah & sastra, serta diskusi pelestarian tradisi daerah. Masuk dengan Akun VZ untuk mengirim diskusi, memberi apresiasi, dan membalas.'
+            : 'Open chronological space for sharing field observations, history & literary book reviews, and living tradition discussions. Sign in with your VZ Account to post, appreciate, and reply.'
         }
       />
 
@@ -327,8 +327,8 @@ export function CommunityPageClient() {
                 </h3>
                 <p className="text-xs text-stone-600 dark:text-stone-400 leading-relaxed">
                   {lang === 'id'
-                    ? 'Linimasa produksi dimulai bersih tanpa kiriman tiruan. Masuk dengan akun Auth0 vz.gay Anda untuk memulai diskusi sejarah, bedah buku, atau pertukaran tradisi pertama.'
-                    : 'Production timeline starts clean with zero dummy posts. Sign in with your vz.gay Auth0 account to start the first historical discussion, book review, or tradition exchange.'}
+                    ? 'Linimasa produksi dimulai bersih tanpa kiriman tiruan. Masuk dengan Akun VZ Anda untuk memulai diskusi sejarah, bedah buku, atau pertukaran tradisi pertama.'
+                    : 'Production timeline starts clean with zero dummy posts. Sign in with your VZ Account to start the first historical discussion, book review, or tradition exchange.'}
                 </p>
               </div>
               {!authUser && (

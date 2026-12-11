@@ -2,10 +2,10 @@
  * Cloudflare Worker Entrypoint for VZ Culture (culture.vz.gay).
  * Wraps the OpenNext Cloudflare bundle (.open-next/worker.js) matching the exact
  * architecture of nabhan-rp/vzlibrary, nabhan-rp/vzfithealth, and nabhan-rp/vzbuilder:
- * 1. Normalizes and forwards `X-VZ-Portal-Host` from incoming subdomain requests.
- * 2. Exposes Cloudflare D1 (`DB_CULTURE`), KV (`CULTURE_CACHE_KV`), and ecosystem
- *    Service Bindings (`VZLIBRARY_SERVICE`, `VZDESK_SERVICE`, `VZBUILDER_SERVICE`, `VZLINKS_SERVICE`)
- *    via `globalThis.__VZ_CF_ENV__` for Next.js API routes.
+ * 1. Normalizes and forwards `X-VZ-Portal-Host` from incoming subdomain or Service Binding requests
+ *    (preserving full compatibility when called by `myaccount.vz.gay` (`VZCULTURE`) or `vztour` (`VZCULTURE_SERVICE`)).
+ * 2. Exposes Cloudflare D1 (`DB_CULTURE`), KV (`CULTURE_CACHE_KV`), Akun VZ Service Binding (`VZACCOUNTS`),
+ *    `INTERNAL_RPC_SECRET`, and ecosystem Service Bindings via `globalThis.__VZ_CF_ENV__`.
  * 3. Runs scheduled Cron warm-ups for Official Cultural/UNESCO RSS feeds and heritage climate caches.
  */
 import openNextWorker from '../.open-next/worker.js';
@@ -41,6 +41,7 @@ const workerHandler = {
     const response = await openNextWorker.fetch(forwardedRequest, env, ctx);
     const outHeaders = new Headers(response.headers);
     outHeaders.set('X-VZ-Portal-Host', portalHost);
+    outHeaders.set('X-VZ-Service-Id', 'vzculture');
 
     return new Response(response.body, {
       status: response.status,

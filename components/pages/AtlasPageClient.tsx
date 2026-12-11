@@ -460,8 +460,8 @@ export function AtlasPageClient() {
               </div>
               <p className="text-xs text-stone-500 dark:text-stone-400 leading-relaxed">
                 {lang === 'id'
-                  ? 'Terbuka untuk pengunjung tamu tanpa login. Catatan Anda disimpan di penyimpanan lokal perangkat dan otomatis ditautkan ke akun Auth0 vz.gay saat Anda masuk.'
-                  : 'Open to guests without sign-in. Notes are saved in your local device storage and automatically bound to your vz.gay Auth0 account upon sign-in.'}
+                  ? 'Terbuka untuk pengunjung tamu tanpa login. Catatan Anda disimpan di penyimpanan lokal perangkat dan otomatis ditautkan ke Akun VZ saat Anda masuk.'
+                  : 'Open to guests without sign-in. Notes are saved in your local device storage and automatically bound to your VZ Account upon sign-in.'}
               </p>
             </div>
 

@@ -18,46 +18,32 @@ Atur kolom **Builds → Build configuration** di Cloudflare Dashboard sama persi
 - **Root directory**: `/`
 - **Exclude paths**: `node_modules/**, .git/`
 
-> Catatan: `scripts/build.mjs` juga sudah mendukung proteksi ganda (`NEXT_PRIVATE_STANDALONE` + `VZ_OPENNEXT_INNER_BUILD`) sehingga baik `npm run cf:build` maupun fallback `npm run build` di lingkungan `WORKERS_CI=1` akan menghasilkan bundle `.open-next/` tanpa rekursi.
-
 ## 2. Provisioning Database D1 (`DB_CULTURE`) & KV (`CULTURE_CACHE_KV`)
 
 Pada deploy Git pertama, blok `[[d1_databases]]` dan `[[kv_namespaces]]` di `wrangler.toml` sengaja dikomentari agar `npx wrangler deploy` langsung berhasil tanpa error UUID 404. Setelah Worker aktif, buat resource di region **Asia-Pacific (APAC)**:
 
-### Cara Otomatis (CLI)
 ```bash
 npm run db:provision-d1
 npx wrangler d1 execute vz_culture_db --remote --file=cloudflare/schema-culture.sql
 npx wrangler kv namespace create vzculture-cache-kv
 ```
 
-### Cara GUI (Cloudflare Dashboard)
-1. Buka **Storage & Databases → D1 SQL Database → Create** (Region: **APAC**, nama: `vz_culture_db`).
-2. Buka **Workers & Pages → vzculture → Settings → Bindings** atau buka komentar `[[d1_databases]]` di `wrangler.toml` lalu tempel UUID `database_id` untuk binding `DB_CULTURE`.
-3. (Opsional) Buat KV Namespace `vzculture-cache-kv` dan ikat ke binding `CULTURE_CACHE_KV`.
+## 3. Migrasi Akun VZ (`accounts.vz.gay`) & Ringkasan Internal (`myaccount.vz.gay`)
 
-`lib/d1Router.ts` mendukung *Zero-Friction Auto-DDL*, sehingga tabel juga dipastikan tersedia otomatis pada request pertama.
+VZ Culture menggunakan **OIDC Authorization Code + PKCE (S256)** langsung ke **`https://accounts.vz.gay`** (tanpa `@auth0/auth0-spa-js`):
 
-## 3. Service Bindings Ekosistem `vz.gay`
-
-`wrangler.toml` sudah mengikat 4 Worker ekosistem di akun Cloudflare yang sama (identik dengan `vzlibrary`):
-- `WORKER_SELF_REFERENCE` → `vzculture`
-- `VZLIBRARY_SERVICE` → `vzlibrary`
-- `VZBUILDER_SERVICE` → `vzbuilder`
-- `VZDESK_SERVICE` → `vzdesk`
-- `VZLINKS_SERVICE` → `vzmail`
-
-## 4. Konfigurasi Auth0 (`accounts.vz.gay`)
-
-Tambahkan URL berikut pada **Auth0 Dashboard → Applications → VZ Apps Ecosystem (`PqjsixbM2v5m1x9BWakveyXx8GuXj0Im`) → Settings**:
-- **Allowed Callback URLs**: `https://culture.vz.gay, http://localhost:3000`
-- **Allowed Logout URLs**: `https://culture.vz.gay, http://localhost:3000`
-- **Allowed Web Origins**: `https://culture.vz.gay, http://localhost:3000`
-
-## 5. Endpoint SEO, AI Crawler & Cron
-
-- `/llms.txt`, `/llms-full.txt`, `/llms`, `/llms-full`
-- `/llvm.txt`, `/llvm-full.txt`, `/llvm`, `/llvm-full`
-- `/robots.txt`, `/sitemap.xml`, `/humans.txt`
-- `/api/pwa-manifest?portal=culture`
-- Cron Trigger `*/15 * * * *` menghangatkan `/api/health-feeds` dan `/api/environment?city=yogyakarta`.
+1. **Daftarkan klien OIDC di `vzaccounts` (`oauth_clients`)**:
+   - `client_id`: `vzculture` (atau sesuaikan `NEXT_PUBLIC_VZ_OIDC_CLIENT_ID`)
+   - `client_type`: `public`
+   - `redirect_uris`: `["https://culture.vz.gay/auth/callback"]`
+   - `allowed_scopes`: `["openid", "profile", "email"]`
+2. **Atur Secret Internal RPC**:
+   ```bash
+   npx wrangler secret put INTERNAL_RPC_SECRET
+   ```
+   Gunakan nilai `INTERNAL_RPC_SECRET` yang sama persis dengan `vzaccounts`, `vzdashboard` (`myaccount.vz.gay`), dan `vztour`.
+3. **Aktifkan Service Binding `VZACCOUNTS`** di `wrangler.toml` setelah Worker `vzaccounts` dideploy (selama belum aktif, verifikasi JWKS & `/oauth/userinfo` otomatis menggunakan HTTPS ke `https://accounts.vz.gay`).
+4. **Endpoint Internal Read-Only (`GET /internal/v1/user-summary`)**:
+   - Memverifikasi header `X-VZ-Internal-Secret` secara *constant-time*.
+   - Membaca `X-VZ-User-Sub`, `X-VZ-Legacy-Sub`, `X-VZ-User-Email`, dan `X-VZ-Mail` (`X-VZ-User-VzMail`).
+   - Menjalankan query `SELECT` berparameter *strictly read-only* terhadap `vz_culture_db` dan kompatibel dengan pemanggilan Service Binding dari `myaccount.vz.gay` (`VZCULTURE`) maupun `vztour` (`VZCULTURE_SERVICE`).
